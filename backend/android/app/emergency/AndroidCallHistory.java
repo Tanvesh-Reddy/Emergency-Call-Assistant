@@ -35,7 +35,7 @@ public final class AndroidCallHistory implements AutoCloseable {
         app = context.getApplicationContext();
         int boot = Settings.Global.getInt(app.getContentResolver(), Settings.Global.BOOT_COUNT);
         calls = new DailyCalls(app.getNoBackupFilesDir().toPath(), deviceKey(), boot,
-                LocalDate.now(), SystemClock.elapsedRealtime(), 15 * 60_000L);
+                LocalDate.now(), SystemClock.elapsedRealtime(), RepeatCalls.WINDOW_MS);
         receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 if (closed) return;

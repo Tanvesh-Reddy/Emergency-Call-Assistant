@@ -8,7 +8,18 @@ public class RepeatCallsTest {
         if (!ok) throw new AssertionError();
     }
 
+    private static RepeatCalls.Alert thirdCallAt(long time) {
+        RepeatCalls calls = new RepeatCalls();
+        calls.ringing(1, "A", 0);
+        calls.finish(1, MISSED, 20_000);
+        calls.ringing(2, "A", 300_000);
+        calls.finish(2, MISSED, 320_000);
+        return calls.ringing(3, "A", time);
+    }
+
     public static void main(String[] args) {
+        check(thirdCallAt(899_999) == SHORT);
+        check(thirdCallAt(900_000) == NONE);
         RepeatCalls calls = new RepeatCalls();
         check(RepeatCalls.SHORT_MS == 5000);
         RepeatCalls.Alert[] expected = {NONE, NONE, SHORT, SHORT, UNTIL_CALL_END, UNTIL_CALL_END};

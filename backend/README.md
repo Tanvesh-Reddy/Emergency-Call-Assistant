@@ -14,7 +14,7 @@ For one eligible number, count previous missed calls that started within the las
 
 For example, missed calls at 01:00 and 01:02 trigger a short alert when the same number calls at 01:04. If calls continue unanswered at 01:06 and 01:08, the 01:08 call gets the full alert. Answering or deliberately declining resets that number. Only confirmed misses advance the count.
 
-The window, fourth-call behavior and reset rules are proposed defaults. The constructor accepts a different window in milliseconds. A rolling window can drop below a threshold again.
+The app uses a rolling 15-minute window per caller. Each missed call expires independently. For example, after misses at 10:00 and 10:05, a third call at 10:14:59 qualifies for a short alert. If that third call arrives at 10:15:00 instead, only the 10:05 miss counts and the phone stays silent.
 
 ## Android integration plan
 

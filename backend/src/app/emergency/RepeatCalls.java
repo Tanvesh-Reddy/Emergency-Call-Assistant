@@ -10,6 +10,7 @@ import java.util.Map;
 public final class RepeatCalls {
     public enum Alert { NONE, SHORT, UNTIL_CALL_END }
     public enum Outcome { MISSED, ANSWERED, DECLINED, UNKNOWN }
+    public static final long WINDOW_MS = 15 * 60_000L;
     public static final long SHORT_MS = 5_000;
     private final long window;
     private long lastTime;
@@ -26,7 +27,7 @@ public final class RepeatCalls {
         }
     }
 
-    public RepeatCalls() { this(15 * 60_000L); }
+    public RepeatCalls() { this(WINDOW_MS); }
 
     public RepeatCalls(long windowMs) {
         this(windowMs, new LinkedHashMap<>());
