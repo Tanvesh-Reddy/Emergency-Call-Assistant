@@ -1,0 +1,81 @@
+package app.emergency;
+
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+/** One instance per device session. Input times use Android elapsedRealtime(). */
+public final class RepeatCalls {
+    public enum Alert { NONE, SHORT, UNTIL_CALL_END }
+    public enum Outcome { MISSED, ANSWERED, DECLINED, UNKNOWN }
+    public static final long SHORT_MS = 5_000;
+    private final long window;
+    private long lastTime;
+    private final Map<String, ArrayDeque<Long>> history = new HashMap<>();
+    private final Map<Long, Attempt> active = new HashMap<>();
+
+    private static final class Attempt {
+        final String caller;
+        final long start;
+        Attempt(String caller, long start) {
+            this.caller = caller;
+            this.start = start;
+        }
+    }
+
+    public RepeatCalls() { this(15 * 60_000L); }
+
+    public RepeatCalls(long windowMs) {
+        if (windowMs <= 0) throw new IllegalArgumentException("Invalid window");
+        window = windowMs;
+    }
+
+    public synchronized void expire(long now) {
+        if (now < lastTime) throw new IllegalArgumentException("Time went backwards");
+        lastTime = now;
+        Iterator<ArrayDeque<Long>> rows = history.values().iterator();
+        while (rows.hasNext()) {
+            ArrayDeque<Long> times = rows.next();
+            while (!times.isEmpty() && now - times.peekFirst() >= window) times.removeFirst();
+            if (times.isEmpty()) rows.remove();
+        }
+    }
+
+    /** NONE means no new playback. Pass a unique call ID and an eligible canonical caller key. */
+    public synchronized Alert ringing(long id, String caller, long now) {
+        expire(now);
+        if (caller == null || caller.trim().isEmpty() || active.containsKey(id)) return Alert.NONE;
+        active.put(id, new Attempt(caller, now));
+        ArrayDeque<Long> times = history.get(caller);
+        int prior = times == null ? 0 : times.size();
+        if (prior >= 4) return Alert.UNTIL_CALL_END;
+        return prior >= 2 ? Alert.SHORT : Alert.NONE;
+    }
+
+    /** Signal once on answer or terminal disconnect. The audio owner stops playback separately. */
+    public synchronized void finish(long id, Outcome result, long now) {
+        expire(now);
+        Attempt attempt = active.remove(id);
+        if (attempt == null) return;
+        String caller = attempt.caller;
+        if (result == Outcome.ANSWERED || result == Outcome.DECLINED) {
+            history.remove(caller);
+            active.values().removeIf(other -> other.caller.equals(caller));
+        } else if (result == Outcome.MISSED && now - attempt.start < window) {
+            ArrayDeque<Long> times = history.computeIfAbsent(caller, key -> new ArrayDeque<>());
+            // Overlapping calls can disconnect in a different order than they started.
+            ArrayDeque<Long> later = new ArrayDeque<>();
+            while (!times.isEmpty() && times.peekLast() > attempt.start)
+                later.addFirst(times.removeLast());
+            times.addLast(attempt.start);
+            times.addAll(later);
+            if (times.size() > 4) times.removeFirst();
+        }
+    }
+
+    public synchronized void clear() {
+        history.clear();
+        active.clear();
+    }
+}
