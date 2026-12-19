@@ -52,13 +52,16 @@ public final class RepeatCalls {
 
     /** NONE means no new playback. Pass a unique call ID and an eligible canonical caller key. */
     public synchronized Alert ringing(long id, String caller, long now) {
+        return ringing(id, caller, now, Policy.STANDARD, false);
+    }
+
+    synchronized Alert ringing(long id, String caller, long now, Policy policy, boolean vip) {
         expire(now);
         if (caller == null || caller.trim().isEmpty() || active.containsKey(id)) return Alert.NONE;
         active.put(id, new Attempt(caller, now));
         ArrayDeque<Long> times = history.get(caller);
         int prior = times == null ? 0 : times.size();
-        if (prior >= 4) return Alert.UNTIL_CALL_END;
-        return prior >= 2 ? Alert.SHORT : Alert.NONE;
+        return policy.decide(prior + 1, vip);
     }
 
     /** Signal once on answer or terminal disconnect. The audio owner stops playback separately. */
@@ -85,7 +88,7 @@ public final class RepeatCalls {
                 later.addFirst(times.removeLast());
             times.addLast(attempt.start);
             times.addAll(later);
-            if (times.size() > 4) times.removeFirst();
+            if (times.size() > Policy.MAX_MISSES) times.removeFirst();
         }
     }
 

@@ -13,7 +13,7 @@ import javax.crypto.SecretKey;
 /** Single owner, called serially from a worker. Never persist a telephone number or active call. */
 final class DailyCalls {
     // Version, local epoch day, boot count, row count, rows, checksum.
-    static final int MAX_BYTES = 24 + RepeatCalls.MAX_CALLERS * (32 + 1 + 4 * Long.BYTES);
+    static final int MAX_BYTES = 24 + RepeatCalls.MAX_CALLERS * (32 + 1 + Policy.MAX_MISSES * Long.BYTES);
     private static final int VERSION = 1;
     private final Path file, temp;
     private final int boot;
@@ -21,9 +21,18 @@ final class DailyCalls {
     private final LinkedHashMap<String, ArrayDeque<Long>> rows = new LinkedHashMap<>();
     private final RepeatCalls engine;
     private LocalDate day;
+    private final boolean bridge;
+    private final long window;
 
     DailyCalls(Path directory, SecretKey key, int boot, LocalDate today, long now, long window)
             throws IOException, GeneralSecurityException {
+        this(directory, key, boot, today, now, window, false);
+    }
+
+    DailyCalls(Path directory, SecretKey key, int boot, LocalDate today, long now, long window, boolean bridge)
+            throws IOException, GeneralSecurityException {
+        this.bridge = bridge;
+        this.window = window;
         file = directory.resolve("repeat-calls.bin");
         temp = directory.resolve("repeat-calls.tmp");
         this.boot = boot;
@@ -38,21 +47,30 @@ final class DailyCalls {
         }
     }
 
+    private boolean compatible(long savedDay, LocalDate today) {
+        long delta = today.toEpochDay() - savedDay;
+        return delta == 0 || (bridge && delta == 1);
+    }
+
     private void advance(LocalDate today) {
         if (!today.equals(day)) {
-            // Drop pending attempts too, so a call spanning midnight cannot seed the new day.
-            engine.clear();
+            if (!compatible(day.toEpochDay(), today)) engine.clear();
             day = today;
         }
     }
 
     RepeatCalls.Alert ringing(long id, String number, LocalDate today, long now) throws IOException {
+        return ringing(id, number, today, now, Policy.STANDARD, false);
+    }
+
+    RepeatCalls.Alert ringing(long id, String number, LocalDate today, long now,
+                              Policy policy, boolean vip) throws IOException {
         advance(today);
         String token = null;
         if (number != null && !number.trim().isEmpty()) {
             token = Base64.getEncoder().encodeToString(mac.doFinal(number.getBytes(StandardCharsets.UTF_8)));
         }
-        RepeatCalls.Alert alert = engine.ringing(id, token, now);
+        RepeatCalls.Alert alert = engine.ringing(id, token, now, policy, vip);
         save();
         return alert;
     }
@@ -67,6 +85,12 @@ final class DailyCalls {
         advance(today);
         engine.expire(now);
         save();
+    }
+
+    long nextExpiry() {
+        long next = Long.MAX_VALUE;
+        for (ArrayDeque<Long> times : rows.values()) next = Math.min(next, times.getFirst() + window);
+        return next;
     }
 
     void clear() throws IOException {
@@ -110,7 +134,7 @@ final class DailyCalls {
         checksum.update(bytes, 0, bytes.length - 4);
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
         try {
-            if (in.readInt() != VERSION || in.readLong() != day.toEpochDay() || in.readInt() != boot)
+            if (in.readInt() != VERSION || !compatible(in.readLong(), day) || in.readInt() != boot)
                 return false;
             int count = in.readInt();
             if (count < 1 || count > RepeatCalls.MAX_CALLERS) return false;
@@ -118,7 +142,7 @@ final class DailyCalls {
                 byte[] token = new byte[32];
                 in.readFully(token);
                 int n = in.readUnsignedByte();
-                if (n < 1 || n > 4) return false;
+                if (n < 1 || n > Policy.MAX_MISSES) return false;
                 ArrayDeque<Long> times = new ArrayDeque<>();
                 for (int j = 0; j < n; j++) {
                     long time = in.readLong();

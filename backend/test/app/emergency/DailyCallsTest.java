@@ -31,6 +31,7 @@ public class DailyCallsTest {
         Path file = dir.resolve("repeat-calls.bin");
         DailyCalls calls = new DailyCalls(dir, key, 1, DAY, 0, WINDOW);
         miss(calls, NUMBER, DAY, 1);
+        check(calls.nextExpiry() == 1 + WINDOW);
         miss(calls, NUMBER, DAY, 2);
         check(!new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1).contains(NUMBER));
         calls = new DailyCalls(dir, key, 1, DAY, 3, WINDOW);
@@ -59,7 +60,7 @@ public class DailyCallsTest {
         check(!Files.exists(file));
 
         for (int i = 0; i <= RepeatCalls.MAX_CALLERS; i++) {
-            for (int j = 0; j < 5; j++) miss(calls, "caller" + i, NEXT, WINDOW + 20);
+            for (int j = 0; j < Policy.MAX_MISSES + 1; j++) miss(calls, "caller" + i, NEXT, WINDOW + 20);
         }
         check(Files.size(file) == DailyCalls.MAX_BYTES);
         calls = new DailyCalls(dir, key, 2, NEXT, WINDOW + 21, WINDOW);
@@ -72,6 +73,22 @@ public class DailyCallsTest {
         check(!Files.exists(file));
         miss(calls, NUMBER, NEXT, WINDOW + 25);
         calls.clear();
+        calls = new DailyCalls(dir, key, 2, DAY, 0, WINDOW, true);
+        miss(calls, NUMBER, DAY, 1);
+        check(calls.nextExpiry() == 1 + WINDOW);
+        miss(calls, NUMBER, DAY, 2);
+        calls.cleanup(NEXT, 10);
+        check(calls.ringing(++id, NUMBER, NEXT, 11) == SHORT);
+        calls.clear();
+        calls = new DailyCalls(dir, key, 2, DAY, 0, WINDOW, true);
+        miss(calls, NUMBER, DAY, 1);
+        check(calls.nextExpiry() == 1 + WINDOW);
+        miss(calls, NUMBER, DAY, 2);
+        calls = new DailyCalls(dir, key, 2, NEXT, 10, WINDOW, true);
+        check(calls.ringing(++id, NUMBER, NEXT, 11) == SHORT);
+        check(calls.ringing(++id, NUMBER, NEXT, WINDOW + 1) == NONE);
+        calls.cleanup(NEXT, WINDOW + 2);
+        check(!Files.exists(file));
         Files.delete(dir);
         System.out.println("DailyCalls tests passed. Maximum snapshot bytes = " + DailyCalls.MAX_BYTES);
     }

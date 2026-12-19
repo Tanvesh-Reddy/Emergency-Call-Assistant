@@ -27,23 +27,31 @@ public final class AndroidCallHistory implements AutoCloseable {
     private final Looper owner;
     private final BroadcastReceiver receiver;
     private boolean closed;
+    private final Handler timer;
+    private final Runnable sweep;
 
-    public AndroidCallHistory(Context context, Consumer<IOException> onCleanupFailure)
+    public AndroidCallHistory(Context context, boolean bridge, Consumer<IOException> onCleanupFailure)
             throws IOException, GeneralSecurityException, Settings.SettingNotFoundException {
         owner = Looper.myLooper();
         if (owner == null || owner == Looper.getMainLooper()) throw new IllegalStateException("Worker required");
         app = context.getApplicationContext();
         int boot = Settings.Global.getInt(app.getContentResolver(), Settings.Global.BOOT_COUNT);
         calls = new DailyCalls(app.getNoBackupFilesDir().toPath(), deviceKey(), boot,
-                LocalDate.now(), SystemClock.elapsedRealtime(), RepeatCalls.WINDOW_MS);
+                LocalDate.now(), SystemClock.elapsedRealtime(), RepeatCalls.WINDOW_MS, bridge);
+        timer = new Handler(owner);
+        sweep = () -> {
+            if (closed) return;
+            try {
+                calls.cleanup(LocalDate.now(), SystemClock.elapsedRealtime());
+                scheduleExpiry();
+            } catch (IOException failure) {
+                onCleanupFailure.accept(failure);
+            }
+        };
+        scheduleExpiry();
         receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
-                if (closed) return;
-                try {
-                    calls.cleanup(LocalDate.now(), SystemClock.elapsedRealtime());
-                } catch (IOException failure) {
-                    onCleanupFailure.accept(failure);
-                }
+                sweep.run();
             }
         };
         IntentFilter filter = new IntentFilter(Intent.ACTION_DATE_CHANGED);
@@ -52,19 +60,28 @@ public final class AndroidCallHistory implements AutoCloseable {
         app.registerReceiver(receiver, filter, null, new Handler(owner));
     }
 
-    public RepeatCalls.Alert ringing(long id, String canonicalNumber) throws IOException {
+    // A single delayed callback while history exists. No wake lock, polling or exact alarm.
+    private void scheduleExpiry() {
+        timer.removeCallbacks(sweep);
+        long next = calls.nextExpiry();
+        if (next != Long.MAX_VALUE) timer.postDelayed(sweep, Math.max(1, next - SystemClock.elapsedRealtime()));
+    }
+
+    public RepeatCalls.Alert ringing(long id, String canonicalNumber, Policy policy, boolean vip) throws IOException {
         checkOwner();
-        return calls.ringing(id, canonicalNumber, LocalDate.now(), SystemClock.elapsedRealtime());
+        return calls.ringing(id, canonicalNumber, LocalDate.now(), SystemClock.elapsedRealtime(), policy, vip);
     }
 
     public void finish(long id, RepeatCalls.Outcome outcome) throws IOException {
         checkOwner();
         calls.finish(id, outcome, LocalDate.now(), SystemClock.elapsedRealtime());
+        scheduleExpiry();
     }
 
     public void clear() throws IOException {
         checkOwner();
         calls.clear();
+        scheduleExpiry();
     }
 
     private void checkOwner() {
@@ -74,10 +91,11 @@ public final class AndroidCallHistory implements AutoCloseable {
     @Override public void close() {
         checkOwner();
         closed = true;
+        timer.removeCallbacks(sweep);
         app.unregisterReceiver(receiver);
     }
 
-    private static SecretKey deviceKey() throws GeneralSecurityException, IOException {
+    static SecretKey deviceKey() throws GeneralSecurityException, IOException {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
         if (store.containsAlias(ALIAS)) return (SecretKey) store.getKey(ALIAS, null);
