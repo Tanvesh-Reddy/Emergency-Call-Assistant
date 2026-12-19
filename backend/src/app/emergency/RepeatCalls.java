@@ -3,6 +3,7 @@ package app.emergency;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** One instance per device session. Input times use Android elapsedRealtime(). */
@@ -12,7 +13,8 @@ public final class RepeatCalls {
     public static final long SHORT_MS = 5_000;
     private final long window;
     private long lastTime;
-    private final Map<String, ArrayDeque<Long>> history = new HashMap<>();
+    static final int MAX_CALLERS = 128;
+    private final LinkedHashMap<String, ArrayDeque<Long>> history;
     private final Map<Long, Attempt> active = new HashMap<>();
 
     private static final class Attempt {
@@ -27,6 +29,11 @@ public final class RepeatCalls {
     public RepeatCalls() { this(15 * 60_000L); }
 
     public RepeatCalls(long windowMs) {
+        this(windowMs, new LinkedHashMap<>());
+    }
+
+    RepeatCalls(long windowMs, LinkedHashMap<String, ArrayDeque<Long>> history) {
+        this.history = history;
         if (windowMs <= 0) throw new IllegalArgumentException("Invalid window");
         window = windowMs;
     }
@@ -61,9 +68,16 @@ public final class RepeatCalls {
         String caller = attempt.caller;
         if (result == Outcome.ANSWERED || result == Outcome.DECLINED) {
             history.remove(caller);
-            active.values().removeIf(other -> other.caller.equals(caller));
+            Iterator<Attempt> pending = active.values().iterator();
+            while (pending.hasNext()) {
+                if (pending.next().caller.equals(caller)) pending.remove();
+            }
         } else if (result == Outcome.MISSED && now - attempt.start < window) {
-            ArrayDeque<Long> times = history.computeIfAbsent(caller, key -> new ArrayDeque<>());
+            // Keep insertion order equal to the order of the latest confirmed misses.
+            ArrayDeque<Long> times = history.remove(caller);
+            if (times == null) times = new ArrayDeque<>();
+            if (history.size() >= MAX_CALLERS) history.remove(history.keySet().iterator().next());
+            history.put(caller, times);
             // Overlapping calls can disconnect in a different order than they started.
             ArrayDeque<Long> later = new ArrayDeque<>();
             while (!times.isEmpty() && times.peekLast() > attempt.start)
