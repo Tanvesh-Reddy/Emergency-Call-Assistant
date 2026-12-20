@@ -101,6 +101,7 @@ public final class Assistant extends Application {
         prefs.edit().remove("count").remove("date").apply();
         worker.post(() -> {
             try {
+                if (all) sound.reset();
                 if (history != null) {
                     history.close();
                     history = null;

@@ -15,7 +15,11 @@ Use the incoming attempt plus confirmed misses from that same number in the prec
 
 VIPs get a full alert on attempt one in the active schedule. A blocked number, a failed Android caller verification or a local spam entry overrides VIP status. Caller verification is carrier-dependent. It is not a spam database. Numbers with no usable identity are excluded. Users can disable unsaved numbers. Without contacts permission this leaves only VIPs. The app does not reject calls or silence ordinary Android ringing.
 
-The brief threshold can be 2–7, the full threshold 3–8 and always greater. Meeting adds two to each. Brief alerts stop after five seconds or sooner if the call stops ringing. Full alerts continue while ringing. Audio uses the media output only after test confirmation and explicit activation, in silent mode. It leaves system settings untouched and skips playback with zero media volume or an active interruption filter. Headphones, Bluetooth and Android audio policy can affect audibility.
+The brief threshold can be 2–7, the full threshold 3–8 and always greater. Meeting adds two to each. Brief alerts stop after ten seconds or sooner if the call stops ringing. Full alerts continue while ringing. Audio uses the media output only after test confirmation and explicit activation, in silent mode. It leaves system settings untouched and skips playback with zero media volume or an active interruption filter. Headphones, Bluetooth and Android audio policy can affect audibility.
+
+## Alert audio
+
+The dashboard offers twelve locally synthesized sounds and an Android document picker. A separate thread decodes the chosen audio using MediaExtractor and MediaCodec, then mixes it into a mono 16 kHz PCM clip. Only a confirmed custom selection is saved, in the no-backup directory, up to 320,000 bytes outside the call history limit. No broad media permission is required. The same sound loops for the brief alert, preview and full alert. Only the brief alert and previews have a ten-second cutoff.
 
 ## Private storage and nightly cleanup
 
@@ -33,4 +37,5 @@ javac -d build src/app/emergency/*.java test/app/emergency/*.java
 java -cp build app.emergency.RepeatCallsTest
 java -cp build app.emergency.DailyCallsTest
 java -cp build app.emergency.PolicyTest
+java -cp build app.emergency.AudioTest
 ```

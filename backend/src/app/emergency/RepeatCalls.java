@@ -11,7 +11,7 @@ public final class RepeatCalls {
     public enum Alert { NONE, SHORT, UNTIL_CALL_END }
     public enum Outcome { MISSED, ANSWERED, DECLINED, UNKNOWN }
     public static final long WINDOW_MS = 15 * 60_000L;
-    public static final long SHORT_MS = 5_000;
+    public static final long SHORT_MS = 10_000;
     private final long window;
     private long lastTime;
     static final int MAX_CALLERS = 128;

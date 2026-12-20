@@ -15,6 +15,10 @@ public final class Main extends Screen {
     private SharedPreferences p;
     private int page;
     private AlertDialog testing;
+    private static final int PICK_AUDIO = 42;
+    private int previewGeneration;
+    private boolean importing;
+    private boolean visible;
     private static final String[] NAMES = {"Always on", "Sleep", "Study", "Meeting"};
     private final Runnable tick = new Runnable() {
         public void run() { if (page == 0 && testing == null) draw(); app.ui.postDelayed(this, 30000); }
@@ -31,12 +35,14 @@ public final class Main extends Screen {
     }
     @Override protected void onResume() {
         super.onResume();
+        visible = true;
         app.refresh = this::draw;
         app.ui.postDelayed(tick, 30000);
         draw();
     }
     @Override protected void onPause() {
         app.ui.removeCallbacks(tick);
+        visible = false;
         app.refresh = null;
         if (testing != null) testing.dismiss();
         super.onPause();
@@ -47,6 +53,8 @@ public final class Main extends Screen {
     }
 
     void go(int next) {
+        previewGeneration++;
+        importing = false;
         page = next;
         draw();
         scroll.scrollTo(0, 0);
@@ -58,7 +66,7 @@ public final class Main extends Screen {
         if (page != 0) {
             button(header, "‹  Back", WHITE, () -> go(0));
             gap(header, 12);
-            text(header, new String[]{"", "Ring rules", "Callers", "Device setup"}[page], 22, INK, true);
+            text(header, new String[]{"", "Ring rules", "Callers", "Device setup", "Alert sound"}[page], 22, INK, true);
         } else {
             ImageView logo = new ImageView(this);
             logo.setImageResource(R.drawable.shield);
@@ -72,6 +80,7 @@ public final class Main extends Screen {
             case 1: rules(); break;
             case 2: people(); break;
             case 3: setup(); break;
+            case 4: tones(); break;
             default: home();
         }
         gap(root, 20);
@@ -140,6 +149,8 @@ public final class Main extends Screen {
         LinearLayout options = card(WHITE);
         link(options, "Ring rules", policy.mode == Policy.Mode.STUDY ? "VIPs ring on the first call" :
                 "Brief on call " + policy.brief + "  ·  Full on " + policy.full + "  ·  15 min", 1);
+        divider(options);
+        link(options, "Alert sound", app.sound.name() + "  ·  10 sec brief ring", 4);
         divider(options);
         link(options, "Emergency contacts", app.entries("vip").size() + " VIPs  ·  " +
                 app.entries("block").size() + " marked as spam", 2);
@@ -214,7 +225,7 @@ public final class Main extends Screen {
         gap(box, 10);
         threshold(box, "full", "Full ring", full, first+1, 8);
         gap(box, 14);
-        text(box, "Within 15 minutes, brief rings last up to 5 seconds. Full rings last until the call ends or you silence them. Meeting adds 2 to both settings.", 14, MUTED, false);
+        text(box, "Within 15 minutes, brief rings last up to 10 seconds. Full rings last until the call ends or you silence them. Meeting adds 2 to both settings.", 14, MUTED, false);
         divider(box);
         setting(box, "gradual", "Gradual volume", "Start softly and build up within your media volume.", true);
         section("Sleep schedule");
@@ -268,17 +279,107 @@ public final class Main extends Screen {
         });
     }
 
+    void tones() {
+        LinearLayout current = card(PINE);
+        text(current, "CURRENT SOUND", 12, MINT, true);
+        gap(current, 7);
+        text(current, app.sound.name(), 25, WHITE, true);
+        gap(current, 8);
+        text(current, "Brief alerts play for up to 10 seconds. Full alerts repeat until silenced or the call stops ringing.", 14, MINT, false);
+        gap(current, 14);
+        button(current, "Test current sound", MINT, this::test);
+
+        LinearLayout custom = card(WHITE);
+        text(custom, "From your phone", 17, INK, true);
+        gap(custom, 8);
+        text(custom, "Preview the first 10 seconds of a local audio file. Short clips loop. Saving a new sound replaces any custom clip.", 14, MUTED, false);
+        gap(custom, 12);
+        Button pick = button(custom, importing ? "Preparing preview…" : "Choose audio file", GREEN, () -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("audio/*").putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try { startActivityForResult(intent, PICK_AUDIO); }
+            catch (ActivityNotFoundException e) { app.toast("No audio picker available"); }
+        });
+        pick.setEnabled(!importing);
+
+        section("Built-in sounds");
+        text(root, "Previews use media volume, even in silent mode. Check headphones before playing.", 14, MUTED, false);
+        gap(root, 12);
+        LinearLayout list = card(WHITE);
+        for (Tones tone : Tones.values()) {
+            if (tone.ordinal() > 0) divider(list);
+            LinearLayout line = row(list);
+            boolean selected = tone.label.equals(app.sound.name());
+            flex(text(line, (selected ? "✓  " : "") + tone.label, 16, selected ? GREEN : INK, true));
+            Button preview = button(line, "▶  Play", MINT, () -> preview(tone, null));
+            preview.setContentDescription("Preview " + tone.label);
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_AUDIO || result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        new AlertDialog.Builder(this).setTitle("Preview your audio?")
+                .setMessage("Plays at media volume for up to 10 seconds. Check your volume and headphones first.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Play", (d,w) -> preview(null, uri)).show();
+    }
+
+    private boolean idlePhone() { return app.phone == null || app.phone.sessions.isEmpty(); }
+
+    private void preview(Tones tone, Uri uri) {
+        if (!idlePhone()) { app.toast("Wait until the call ends"); return; }
+        String issue = app.soundIssue();
+        if (issue != null) { app.toast(issue); return; }
+        int request = ++previewGeneration;
+        String name = tone == null ? Sound.CUSTOM : tone.label;
+        if (tone == null) { importing = true; draw(); }
+        // Decode off both the UI and the incoming call worker.
+        new Thread(() -> {
+            short[] result;
+            try { result = tone == null ? AudioImport.read(app, uri) : tone.render(); }
+            catch (Exception e) { result = null; }
+            short[] samples = result;
+            app.ui.post(() -> {
+                if (request != previewGeneration || isDestroyed() || isFinishing()) return;
+                importing = false;
+                if (!visible || page != 4 || testing != null) return;
+                draw();
+                if (samples == null) {
+                    app.toast("Cannot use that clip. Try a local MP3, AAC or 16-bit WAV with audible sound.");
+                    return;
+                }
+                if (!app.sound.play(-2, true, this::idlePhone, samples)) {
+                    app.toast("Preview unavailable. Check calls and media volume.");
+                    return;
+                }
+                testing = new AlertDialog.Builder(this).setTitle(name)
+                        .setMessage("If you heard this preview clearly, use it for brief and full alerts. Either button stops playback.")
+                        .setNegativeButton("Stop", null)
+                        .setPositiveButton("Use sound", (d,w) -> app.sound.select(name, samples, () -> {
+                            app.toast(name + " selected");
+                            draw();
+                            scroll.scrollTo(0, 0);
+                        })).create();
+                testing.setOnDismissListener(d -> { app.sound.stop(-2); testing = null; });
+                testing.show();
+            });
+        }, "Alert preview").start();
+    }
+
     void test() {
         if (app.phone != null && !app.phone.sessions.isEmpty()) { app.toast("Wait until the call ends"); return; }
         String issue = app.soundIssue();
         if (issue != null) { app.toast(issue); return; }
-        new AlertDialog.Builder(this).setTitle("Play a 5-second chime?")
+        new AlertDialog.Builder(this).setTitle("Test " + app.sound.name() + " for 10 seconds?")
                 .setMessage("Uses media volume, even in silent mode. Check the volume and connected headphones first. This test checks sound only.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Play", (d,w) -> {
                     if (!app.sound.play(-1, true, () -> app.phone == null || app.phone.sessions.isEmpty())) {
                         app.toast("Unable to start sound"); return;
                     }
-                    testing = new AlertDialog.Builder(this).setTitle("Did you hear the chime?")
+                    testing = new AlertDialog.Builder(this).setTitle("Did you hear the sound?")
                             .setMessage("Either button stops the test immediately.")
                             .setNegativeButton("No · stop", (a,b) -> {
                                 p.edit().putBoolean("heard", false).putBoolean("enabled", false).apply(); draw();
@@ -299,7 +400,7 @@ public final class Main extends Screen {
         gap(status, 9);
         text(status, issue == null ? "Test a real call on a spare device before relying on alerts." : issue, 15, MINT, false);
         gap(status, 10);
-        text(status, "Test build. This replaces the Phone app for ordinary calls. It uses a media chime in silent mode and respects Do Not Disturb. Bluetooth may change where it plays.", 14, WHITE, false);
+        text(status, "Test build. This replaces the Phone app for ordinary calls. It uses your selected sound at media volume in silent mode and respects Do Not Disturb. Bluetooth may change where it plays.", 14, WHITE, false);
         LinearLayout box = card(WHITE);
         button(box, app.notified() ? "✓  Call notifications" : "Allow call notifications", MINT, () -> {
             if (Build.VERSION.SDK_INT >= 33 && !app.allowed(Manifest.permission.POST_NOTIFICATIONS) &&
@@ -346,7 +447,7 @@ public final class Main extends Screen {
     }
     void confirm(boolean all) {
         new AlertDialog.Builder(this).setTitle(all ? "Reset the assistant?" : "Clear repeat calls?")
-                .setMessage(all ? "Remove VIPs, exclusions and settings, clear counters and turn off protection." :
+                .setMessage(all ? "Remove custom audio, VIPs, exclusions and settings, clear counters and turn off protection." :
                         "Reset repeat calls and today’s count. Keep contacts and preferences.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Clear", (d,w) ->
                     app.clear(all, () -> { app.toast("Cleared"); go(0); })).show();

@@ -1,6 +1,8 @@
 package app.emergency;
 
 import android.media.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import android.os.SystemClock;
 import java.util.function.BooleanSupplier;
 
@@ -9,17 +11,59 @@ final class Sound {
     private final Assistant app;
     private AudioTrack track;
     private long owner;
-    private final short[] tone = new short[24000];
+    private final short[] fallback = Tones.CLASSIC.render();
+    private volatile short[] active = fallback;
+    private volatile String label = Tones.CLASSIC.label;
+    static final String CUSTOM = "My sound";
 
     Sound(Assistant app) {
         this.app = app;
-        for (int i = 0; i < tone.length; i++) {
-            double t = (i % 6000) / 16000.0;
-            double hz = i < 6000 ? 659.25 : 880;
-            if (i < 12000) tone[i] = (short) (18000 * Math.min(1, 70 * t)
-                    * Math.exp(-12 * t) * Math.sin(2 * Math.PI * hz * t));
-        }
+        app.worker.post(() -> {
+            String selected = app.prefs.getString("tone", Tones.CLASSIC.label);
+            try {
+                if (CUSTOM.equals(selected)) {
+                    active = AudioImport.load(app);
+                    label = CUSTOM;
+                } else {
+                    for (Tones t : Tones.values()) if (t.label.equals(selected)) {
+                        active = t == Tones.CLASSIC ? fallback : t.render();
+                        label = t.label;
+                    }
+                }
+            } catch (Exception e) {
+                reset();
+                app.prefs.edit().remove("tone").apply();
+                app.ui.post(() -> app.toast("Custom audio unavailable. Using Classic."));
+            }
+            app.ui.post(app::changed);
+        });
     }
+
+    String name() { return label; }
+
+    void select(String name, short[] samples, Runnable done) {
+        app.worker.post(() -> {
+            try {
+                if (CUSTOM.equals(name)) AudioImport.save(app, samples);
+                else AudioImport.remove(app);
+                app.prefs.edit().putString("tone", name).putBoolean("heard", true).apply();
+                active = samples;
+                label = name;
+                app.ui.post(done);
+            } catch (Exception e) {
+                app.ui.post(() -> app.toast("Could not save this sound. Previous choice kept."));
+            }
+        });
+    }
+
+    void reset() {
+        active = fallback;
+        label = Tones.CLASSIC.label;
+        AudioImport.remove(app);
+    }
+
+    boolean playing() { return track != null; }
+
     void stop(long id) { if (id == owner) stop(); }
     void stop() {
         if (track == null) return;
@@ -28,8 +72,12 @@ final class Sound {
     }
 
     boolean play(long id, boolean brief, BooleanSupplier valid) {
-        stop();
+        return play(id, brief, valid, active);
+    }
+
+    boolean play(long id, boolean brief, BooleanSupplier valid, short[] tone) {
         if (!valid.getAsBoolean() || app.soundIssue() != null) return false;
+        stop();
         owner = id;
         boolean gradual = app.prefs.getBoolean("gradual", true);
         try {
@@ -37,10 +85,12 @@ final class Sound {
                     .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                     .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                            .setSampleRate(Tones.RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                     .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(tone.length * 2).build();
             track = player;
-            if (player.write(tone, 0, tone.length) != tone.length
+            ByteBuffer pcm = ByteBuffer.allocate(tone.length * 2).order(ByteOrder.nativeOrder());
+            pcm.asShortBuffer().put(tone);
+            if (player.write(pcm, pcm.capacity(), AudioTrack.WRITE_BLOCKING) != pcm.capacity()
                     || player.setLoopPoints(0, tone.length, -1) != AudioTrack.SUCCESS) {
                 stop();
                 return false;

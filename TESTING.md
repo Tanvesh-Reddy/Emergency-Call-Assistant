@@ -12,11 +12,20 @@ Use JDK 17 and Android SDK 35. Open this repository in Android Studio or run `./
 4. Set the phone to silent and check the dashboard. Keep Do Not Disturb off for the baseline test. If the device links silent mode to Do Not Disturb, extra audio may be unavailable.
 5. When finished, restore your original Phone app under Android Settings → Apps → Default apps → Phone app. Turning off protection or clearing local data alone does not restore that role.
 
+## Sound selection in version 0.2
+
+Open **Alert sound** on the home screen. Check your media volume and headphones before previewing. Tap **Play** beside any of the 12 built-in sounds, or tap **Choose audio file** and pick a local audio document. Confirm playback. Select **Use sound** if the preview is clear. **Stop** closes the preview without saving. The test button works before enabling protection.
+
+The imported clip starts at the beginning of the file. The app keeps up to 10 seconds as private mono audio on the phone (up to 320,000 bytes), without retaining access to the original. It repeats shorter clips. Selecting a built-in tone, replacing the clip or resetting all data removes the previous custom audio. Clearing repeat-call history leaves the selected sound in place.
+
 ## Hardware checks still required
 
 | Scenario | Expected observation |
 | --- | --- |
-| Five unanswered calls within 15 minutes | No extra alert on 1–2, five seconds on 3–4, continued sound on 5 until silenced or the call ends |
+| Built-in and imported sounds | Check each preview, stop, select, reopen, change volume and play again. Try MP3, AAC and 16-bit WAV. Actual codec support varies by device |
+| Short and long audio | A two-second clip loops, a long song plays its opening ten seconds. Full alerts repeat the selected clip. Check playback after moving the original |
+| Cancel, silence or unreadable file | Cancelling or failing import keeps the previous choice. Stop, decline and answer should release audio immediately |
+| Five unanswered calls within 15 minutes | No extra alert on 1–2, ten seconds on 3–4, continued sound on 5 until silenced or the call ends |
 | Answer, decline, disconnect or silence during an alert | Sound stops immediately. Answer and decline clear the caller count |
 | Sleep schedule through midnight | Only the selected hours qualify. With midnight protection enabled, only still-valid misses carry over. Daily total resets |
 | Study or Meeting | Study admits only VIPs. Meeting adds two to both ordinary thresholds |

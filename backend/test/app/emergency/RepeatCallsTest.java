@@ -21,7 +21,7 @@ public class RepeatCallsTest {
         check(thirdCallAt(899_999) == SHORT);
         check(thirdCallAt(900_000) == NONE);
         RepeatCalls calls = new RepeatCalls();
-        check(RepeatCalls.SHORT_MS == 5000);
+        check(RepeatCalls.SHORT_MS == 10000);
         RepeatCalls.Alert[] expected = {NONE, NONE, SHORT, SHORT, UNTIL_CALL_END, UNTIL_CALL_END};
         for (int i = 0; i < expected.length; i++) {
             check(calls.ringing(i, "A", i) == expected[i]);
