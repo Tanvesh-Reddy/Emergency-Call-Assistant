@@ -104,7 +104,7 @@ public final class PhoneService extends InCallService {
                 .setContentText(ringing ? "Tap to answer, silence or decline" : "Tap for call controls")
                 .setContentIntent(open);
         if (ringing) {
-            if (app.fullScreen()) note.setFullScreenIntent(open, true);
+            if (app.useFullScreen()) note.setFullScreenIntent(open, true);
             for (Session session : sessions.values()) {
                 if (session.call.getState() != Call.STATE_RINGING) continue;
                 Intent stop = new Intent(this, Silence.class).putExtra("session", session.id);

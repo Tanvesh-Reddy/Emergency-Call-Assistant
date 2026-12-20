@@ -2,11 +2,9 @@ package app.emergency;
 
 import android.Manifest;
 import android.app.*;
-import android.app.role.RoleManager;
 import android.content.*;
 import android.net.Uri;
 import android.os.*;
-import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
@@ -14,6 +12,8 @@ import java.util.*;
 public final class Main extends Screen {
     private SharedPreferences p;
     private int page;
+    private LaunchFlow launch;
+    private boolean entering = true;
     private AlertDialog testing;
     private static final int PICK_AUDIO = 42;
     private int previewGeneration;
@@ -21,13 +21,15 @@ public final class Main extends Screen {
     private boolean visible;
     private static final String[] NAMES = {"Always on", "Sleep", "Study", "Meeting"};
     private final Runnable tick = new Runnable() {
-        public void run() { if (page == 0 && testing == null) draw(); app.ui.postDelayed(this, 30000); }
+        public void run() { if (!entering && page == 0 && testing == null) draw(); app.ui.postDelayed(this, 30000); }
     };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         p = app.prefs;
         if (state != null) page = state.getInt("page");
+        launch = new LaunchFlow(this);
+        launch.start();
     }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("page", page);
@@ -48,7 +50,7 @@ public final class Main extends Screen {
         super.onPause();
     }
     @Override public void onBackPressed() {
-        if (page == 0) super.onBackPressed();
+        if (entering || page == 0) super.onBackPressed();
         else go(0);
     }
 
@@ -62,11 +64,19 @@ public final class Main extends Screen {
     void draw() {
         if (isFinishing() || isDestroyed()) return;
         root.removeAllViews();
+        boolean previous = entering;
+        entering = launch.showIfNeeded();
+        if (entering) {
+            if (!previous) page = 0;
+            scroll.scrollTo(0, 0);
+            return;
+        }
+        if (previous) scroll.scrollTo(0, 0);
         LinearLayout header = row(root);
         if (page != 0) {
             button(header, "‹  Back", WHITE, () -> go(0));
             gap(header, 12);
-            text(header, new String[]{"", "Ring rules", "Callers", "Device setup", "Alert sound"}[page], 22, INK, true);
+            text(header, new String[]{"", "Ring rules", "Callers", "Privacy & data", "Alert sound"}[page], 22, INK, true);
         } else {
             ImageView logo = new ImageView(this);
             logo.setImageResource(R.drawable.shield);
@@ -79,7 +89,7 @@ public final class Main extends Screen {
         switch (page) {
             case 1: rules(); break;
             case 2: people(); break;
-            case 3: setup(); break;
+            case 3: privacy(); break;
             case 4: tones(); break;
             default: home();
         }
@@ -97,7 +107,7 @@ public final class Main extends Screen {
     }
     void home() {
         Policy policy = app.policy();
-        String issue = app.setupIssue();
+        String issue = app.protectionIssue();
         boolean on = app.enabled();
         boolean active = policy.active(Assistant.minute());
         LinearLayout hero = card(PINE);
@@ -113,12 +123,18 @@ public final class Main extends Screen {
         toggle.setTrackTintList(android.content.res.ColorStateList.valueOf(0xff63837e));
         top.addView(toggle);
         toggle.setOnCheckedChangeListener((v, value) -> {
-            if (value && issue != null) { go(3); app.toast(issue); return; }
+            if (value && issue != null) {
+                app.toast(issue);
+                if (policy.mode == Policy.Mode.STUDY && app.entries("vip").isEmpty()) go(2);
+                else if (p.getBoolean("fault", false)) go(3);
+                else draw();
+                return;
+            }
             p.edit().putBoolean("enabled", value).apply();
             if (!value) app.clear(false, this::draw);
             draw();
         });
-        text(hero, !on ? "Protection off" : issue != null ? "Check setup" :
+        text(hero, !on ? "Protection off" : issue != null ? "Check protection" :
                 !active ? "Scheduled" : app.silent() ? "Protection on" : "On standby", 29, WHITE, true);
         gap(hero, 8);
         text(hero, issue != null ? issue : !on ? "Switch on to watch for repeat calls." :
@@ -128,7 +144,7 @@ public final class Main extends Screen {
         gap(hero, 18);
         LinearLayout bottom = row(hero);
         flex(text(bottom, app.today() + " alerts today", 15, WHITE, true));
-        button(bottom, issue == null ? "Device status" : "Set up  ›", MINT, () -> go(3));
+        button(bottom, "Privacy & data", MINT, () -> go(3));
 
         section("Protection mode");
         for (int i = 0; i < 4; i += 2) {
@@ -191,8 +207,6 @@ public final class Main extends Screen {
         control.setOnCheckedChangeListener((v, checked) -> {
             p.edit().putBoolean(key, checked).apply();
             if (key.equals("bridge")) app.clear(false, this::draw);
-            if (key.equals("unknown") && !checked && !app.allowed(Manifest.permission.READ_CONTACTS))
-                requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, 7);
         });
     }
 
@@ -242,9 +256,9 @@ public final class Main extends Screen {
     void people() {
         LinearLayout box = card(WHITE);
         setting(box, "unknown", "Allow unsaved numbers", "When off, only saved contacts and VIPs qualify. Private numbers never qualify.", true);
-        if (!app.allowed(Manifest.permission.READ_CONTACTS)) {
+        if (!app.contactsEnabled()) {
             gap(box, 12);
-            button(box, "Allow contact checks", MINT, () -> requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, 7));
+            button(box, "Contact preferences", MINT, () -> go(3));
             gap(box, 6);
             text(box, "Without access, turning off unsaved callers leaves only VIPs.", 13, MUTED, false);
         }
@@ -317,8 +331,17 @@ public final class Main extends Screen {
         }
     }
 
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == LaunchFlow.ACCESS) launch.permissionsReturned();
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == LaunchFlow.ROLE) {
+            launch.roleReturned();
+            return;
+        }
         if (request != PICK_AUDIO || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         new AlertDialog.Builder(this).setTitle("Preview your audio?")
@@ -375,68 +398,61 @@ public final class Main extends Screen {
         if (issue != null) { app.toast(issue); return; }
         new AlertDialog.Builder(this).setTitle("Test " + app.sound.name() + " for 10 seconds?")
                 .setMessage("Uses media volume, even in silent mode. Check the volume and connected headphones first. This test checks sound only.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Play", (d,w) -> {
-                    if (!app.sound.play(-1, true, () -> app.phone == null || app.phone.sessions.isEmpty())) {
-                        app.toast("Unable to start sound"); return;
-                    }
-                    testing = new AlertDialog.Builder(this).setTitle("Did you hear the sound?")
-                            .setMessage("Either button stops the test immediately.")
-                            .setNegativeButton("No · stop", (a,b) -> {
-                                p.edit().putBoolean("heard", false).putBoolean("enabled", false).apply(); draw();
-                            })
-                            .setPositiveButton("Yes · stop", (a,b) -> { p.edit().putBoolean("heard", true).apply(); draw(); })
-                            .create();
-                    testing.setOnDismissListener(v -> { app.sound.stop(-1); testing = null; });
-                    testing.show();
-                }).show();
+                .setNegativeButton("Cancel", null).setPositiveButton("Play", (d,w) -> playTest()).show();
+    }
+
+    void playTest() {
+        if (testing != null || !idlePhone()) { app.toast("Wait until the call or preview ends"); return; }
+        if (!app.sound.play(-1, true, this::idlePhone)) {
+            app.toast("Check media volume and Do Not Disturb, then try again");
+            draw();
+            return;
+        }
+        testing = new AlertDialog.Builder(this).setTitle("Did you hear the sound?")
+                .setMessage("Either button stops playback immediately.")
+                .setNegativeButton("No · stop", (a,b) -> {
+                    p.edit().putBoolean("heard", false).putBoolean("enabled", false).apply();
+                    app.toast("Check media volume and connected headphones before retrying");
+                    draw();
+                })
+                .setPositiveButton("Yes · stop", (a,b) -> {
+                    p.edit().putBoolean("heard", true).apply();
+                    draw();
+                })
+                .create();
+        testing.setOnDismissListener(v -> { app.sound.stop(-1); testing = null; });
+        testing.show();
     }
     void system(Intent intent) {
         try { startActivity(intent); } catch (RuntimeException e) { app.toast("Open Android settings for this app"); }
     }
-    void setup() {
-        String issue = app.setupIssue();
-        LinearLayout status = card(PINE);
-        text(status, issue == null ? "Setup complete" : "Setup needed", 22, WHITE, true);
-        gap(status, 9);
-        text(status, issue == null ? "Test a real call on a spare device before relying on alerts." : issue, 15, MINT, false);
-        gap(status, 10);
-        text(status, "Test build. This replaces the Phone app for ordinary calls. It uses your selected sound at media volume in silent mode and respects Do Not Disturb. Bluetooth may change where it plays.", 14, WHITE, false);
-        LinearLayout box = card(WHITE);
-        button(box, app.notified() ? "✓  Call notifications" : "Allow call notifications", MINT, () -> {
-            if (Build.VERSION.SDK_INT >= 33 && !app.allowed(Manifest.permission.POST_NOTIFICATIONS) &&
-                    !p.getBoolean("asked", false)) {
-                p.edit().putBoolean("asked", true).apply();
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 8);
-            } else system(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, Assistant.CHANNEL));
-        });
-        gap(box, 8);
-        button(box, app.allowed(Manifest.permission.CALL_PHONE) ? "✓  Phone permission" : "Allow phone calls", MINT,
-                () -> requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, 9));
-        gap(box, 8);
-        button(box, app.dialer() ? "✓  Default phone · change" : "Choose default phone", MINT, () -> {
-            if (!app.notified() || !app.allowed(Manifest.permission.CALL_PHONE)) {
-                app.toast("Enable call notifications and phone access first"); return;
-            }
-            RoleManager roles = getSystemService(RoleManager.class);
-            if (app.dialer()) system(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
-            else if (roles.isRoleAvailable(RoleManager.ROLE_DIALER)) system(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER));
-            else app.toast("This device cannot change its phone app");
-        });
-        gap(box, 8);
-        button(box, p.getBoolean("heard", false) ? "✓  Test again" : "Test emergency ring", GREEN, this::test);
+    void privacy() {
+        LinearLayout box = card(PINE);
+        text(box, "Default Phone app", 19, WHITE, true);
+        gap(box, 9);
+        text(box, "Call Assistant handles ordinary calls even when alerts are off. Switching back to another Phone app stops repeat-call protection.", 15, MINT, false);
+        gap(box, 14);
+        button(box, "Change default Phone app", MINT, launch::defaultSettings);
+        section("Optional access");
+        box = card(WHITE);
+        if (app.allowed(Manifest.permission.READ_PHONE_STATE))
+            setting(box, "useSim", "SIM detection", "Match local numbers using each SIM’s country.", true);
+        else text(box, "SIM detection is off. Allow phone state in Android to use it.", 15, MUTED, false);
         divider(box);
-        text(box, app.fullScreen() ? "Full-screen calls allowed" : "Full-screen calls disabled", 16, INK, true);
-        if (!app.fullScreen()) button(box, "Review lock screen access", MINT, () ->
-                system(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName()))));
-        gap(box, 10);
-        text(box, "Both SIMs share one caller history. Phone state helps match local numbers across regions.", 14, MUTED, false);
-        gap(box, 8);
-        button(box, app.allowed(Manifest.permission.READ_PHONE_STATE) ? "✓  SIM access" : "Allow SIM detection", PAPER,
-                () -> requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, 10));
-        gap(box, 8);
-        button(box, "Android app permissions", PAPER, () -> system(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:" + getPackageName()))));
+        if (app.allowed(Manifest.permission.READ_CONTACTS))
+            setting(box, "useContacts", "Contact checks", "Check saved numbers when you filter unknown callers.", true);
+        else text(box, "Contact checks are off. Allow contacts in Android to use them.", 15, MUTED, false);
+        gap(box, 12);
+        button(box, "Android app settings", PAPER, launch::appSettings);
+        if (Build.VERSION.SDK_INT >= 34) {
+            divider(box);
+            if (app.fullScreen()) {
+                setting(box, LaunchFlow.LOCK_ALERTS, "Full-screen calls",
+                        "Show incoming calls over the lock screen when Android permits.", true);
+            } else {
+                button(box, "Review full-screen access", PAPER, launch::fullScreenSettings);
+            }
+        }
         section("On this device");
         box = card(WHITE);
         text(box, "No uploads, tracking or recordings. Clearing data leaves your system call log and Android permissions unchanged.", 14, MUTED, false);

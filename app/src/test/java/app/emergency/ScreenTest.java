@@ -21,8 +21,165 @@ public class ScreenTest {
         }
         return null;
     }
+    private static final String PHONE = android.Manifest.permission.CALL_PHONE;
+    private static final String SIM = android.Manifest.permission.READ_PHONE_STATE;
+    private static final String CONTACTS = android.Manifest.permission.READ_CONTACTS;
+    private static final String NOTIFY = android.Manifest.permission.POST_NOTIFICATIONS;
+
+    private Assistant device() {
+        Assistant app = (Assistant) RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(app.getPackageManager()).setSystemFeature(
+                android.content.pm.PackageManager.FEATURE_TELEPHONY, true);
+        Shadows.shadowOf(app.getSystemService(android.app.role.RoleManager.class))
+                .addAvailableRole(android.app.role.RoleManager.ROLE_DIALER);
+        Shadows.shadowOf(app.notifications()).setNotificationPolicyAccessGranted(true);
+        app.notifications().setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALL);
+        app.getSystemService(android.media.AudioManager.class).setStreamVolume(3, 5, 0);
+        return app;
+    }
+
+    private void holdRole(Assistant app) {
+        Shadows.shadowOf(app.getSystemService(android.app.role.RoleManager.class))
+                .addHeldRole(android.app.role.RoleManager.ROLE_DIALER);
+    }
+
+    private Main launch() {
+        Main a = Robolectric.buildActivity(Main.class).setup().get();
+        java.util.concurrent.CountDownLatch loaded = new java.util.concurrent.CountDownLatch(1);
+        a.app.worker.post(loaded::countDown);
+        try { assertTrue(loaded.await(5, java.util.concurrent.TimeUnit.SECONDS)); }
+        catch (InterruptedException failure) { throw new AssertionError(failure); }
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        return a;
+    }
+
+    private Main returningUser() {
+        Assistant app = device();
+        Shadows.shadowOf(app).grantPermissions(PHONE, NOTIFY);
+        holdRole(app);
+        app.prefs.edit().putBoolean("accessReviewed", true).putBoolean("heard", true)
+                .putBoolean("lockAlerts", false).apply();
+        return launch();
+    }
+
+    @Test public void showsLoadingWhileLocalDataIsPending() throws Exception {
+        Assistant app = device();
+        java.util.concurrent.CountDownLatch pending = new java.util.concurrent.CountDownLatch(1);
+        app.worker.post(() -> {
+            try { pending.await(15, java.util.concurrent.TimeUnit.SECONDS); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        });
+        try {
+            Main a = Robolectric.buildActivity(Main.class).setup().get();
+            assertNotNull(find(a.root, "Checking your phone…"));
+            assertNull(find(a.root, "Protection off"));
+            assertNull(Shadows.shadowOf(a).getLastRequestedPermission());
+        } finally { pending.countDown(); }
+    }
+
+    @Test public void pausedSoundTestAndDenialDoNotConfirmHearing() {
+        Assistant app = device();
+        Shadows.shadowOf(app).grantPermissions(PHONE, NOTIFY);
+        app.prefs.edit().putBoolean("accessReviewed", true).putBoolean("lockAlerts", false).apply();
+        Main a = launch();
+        find(a.root, "Play test sound").performClick();
+        assertTrue(app.sound.playing());
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+                .getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertFalse(app.sound.playing());
+        assertFalse(app.prefs.getBoolean("heard", false));
+        assertNull(find(a.root, "Choose your Phone app"));
+        assertNotNull(find(a.root, "Play test sound"));
+        find(a.root, "Play test sound").performClick();
+        a.onPause();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertFalse(app.sound.playing());
+        assertFalse(app.prefs.getBoolean("heard", false));
+    }
+
+    @Test public void disabledNotificationChannelIsNotReady() {
+        Main a = returningUser();
+        Shadows.shadowOf(a.app.notifications()).setNotificationsEnabled(false);
+        a.draw();
+        assertNotNull(find(a.root, "Open notifications"));
+        assertNull(find(a.root, "Ring rules"));
+        Shadows.shadowOf(a.app.notifications()).setNotificationsEnabled(true);
+        a.draw();
+        assertNotNull(find(a.root, "Ring rules"));
+    }
+
+    @Test public void reviewBeforeDashboard() {
+        Assistant app = device();
+        Shadows.shadowOf(app).denyPermissions(PHONE, SIM, CONTACTS, NOTIFY);
+        Main a = launch();
+        assertNotNull(find(a.root, "Before your first call"));
+        assertNull(find(a.root, "Ring rules"));
+        find(a.root, "Review all permissions").performClick();
+        org.robolectric.shadows.ShadowActivity.PermissionsRequest prompt =
+                Shadows.shadowOf(a).getLastRequestedPermission();
+        assertArrayEquals(new String[]{PHONE, NOTIFY, SIM, CONTACTS}, prompt.requestedPermissions);
+        Shadows.shadowOf(app).grantPermissions(PHONE, NOTIFY);
+        a.onRequestPermissionsResult(LaunchFlow.ACCESS, prompt.requestedPermissions, new int[]{0,0,-1,-1});
+        if (!app.fullScreen()) find(a.root, "Use notifications only").performClick();
+        assertNull(find(a.root, "Ring rules"));
+        assertNotNull(find(a.root, "Check the alert sound"));
+        find(a.root, "Play test sound").performClick();
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+                .getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue(app.prefs.getBoolean("heard", false));
+        assertFalse(app.dialer());
+        assertNull(find(a.root, "Protection off"));
+        assertNotNull(find(a.root, "Choose your Phone app"));
+        a.onActivityResult(LaunchFlow.ROLE, android.app.Activity.RESULT_CANCELED, null);
+        assertNotNull(find(a.root, "Choose again"));
+        assertNull(find(a.root, "Emergency contacts"));
+        holdRole(app);
+        Shadows.shadowOf(app).grantPermissions(SIM, CONTACTS);
+        a.onActivityResult(LaunchFlow.ROLE, android.app.Activity.RESULT_OK, null);
+        assertNotNull(find(a.root, "Protection off"));
+        assertFalse(app.simEnabled());
+        assertFalse(app.contactsEnabled());
+        assertNull(find(a.root, "Set up  ›"));
+        assertNotNull(find(a.root, "Privacy & data"));
+    }
+
+    @Test public void missingRequiredAccessKeepsDashboardClosed() {
+        Assistant app = device();
+        Shadows.shadowOf(app).denyPermissions(PHONE, SIM, CONTACTS, NOTIFY);
+        Main a = launch();
+        find(a.root, "Required permissions only").performClick();
+        org.robolectric.shadows.ShadowActivity.PermissionsRequest prompt =
+                Shadows.shadowOf(a).getLastRequestedPermission();
+        assertArrayEquals(new String[]{PHONE, NOTIFY}, prompt.requestedPermissions);
+        a.onRequestPermissionsResult(LaunchFlow.ACCESS, prompt.requestedPermissions, new int[]{-1,-1});
+        assertNotNull(find(a.root, "Try again"));
+        assertNotNull(find(a.root, "Open app settings"));
+        assertNull(find(a.root, "Ring rules"));
+        assertFalse(app.enabled());
+        assertFalse(app.dialer());
+    }
+
+    @Test public void revocationRechecksRequiredAccess() {
+        Main a = returningUser();
+        assertNotNull(find(a.root, "Protection off"));
+        assertFalse(a.app.useFullScreen());
+        assertNull(Shadows.shadowOf(a).getLastRequestedPermission());
+        a.app.prefs.edit().putBoolean("enabled", true).apply();
+        Shadows.shadowOf(a.app).denyPermissions(PHONE);
+        a.draw();
+        assertNotNull(find(a.root, "Check call access"));
+        assertNotNull(find(a.root, "Change default Phone app"));
+        assertNull(find(a.root, "Ring rules"));
+        assertFalse(a.app.enabled());
+        Shadows.shadowOf(a.app).grantPermissions(PHONE);
+        a.draw();
+        assertNotNull(find(a.root, "Protection off"));
+    }
+
     @Test public void modesAndPages(){
-        Main a=Robolectric.buildActivity(Main.class).setup().get();
+        Main a=returningUser();
         assertNotNull(find(a.root,"Protection off"));
         find(a.root,"Sleep").performClick();
         assertEquals(Policy.Mode.SLEEP,a.app.policy().mode);
@@ -55,7 +212,7 @@ public class ScreenTest {
         assertNull(find(a.root,"23"));
     }
     @Test public void toneBrowserAndPicker() {
-        Main a = Robolectric.buildActivity(Main.class).setup().get();
+        Main a = returningUser();
         ((View) find(a.root, "Alert sound").getParent().getParent()).performClick();
         assertNotNull(find(a.root, "Built-in sounds"));
         for (Tones tone : Tones.values()) assertNotNull(find(a.root, tone.label));

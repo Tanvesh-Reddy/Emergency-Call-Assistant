@@ -58,6 +58,7 @@ public final class Assistant extends Application {
                 && channel.getImportance() >= NotificationManager.IMPORTANCE_HIGH;
     }
     boolean fullScreen() { return Build.VERSION.SDK_INT < 34 || notifications().canUseFullScreenIntent(); }
+    boolean useFullScreen() { return prefs.getBoolean(LaunchFlow.LOCK_ALERTS, true) && fullScreen(); }
     boolean silent() { return getSystemService(AudioManager.class).getRingerMode() == AudioManager.RINGER_MODE_SILENT; }
     String soundIssue() {
         if (notifications().getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL)
@@ -66,7 +67,13 @@ public final class Assistant extends Application {
             return "Media volume is muted";
         return null;
     }
-    String setupIssue() {
+    boolean simEnabled() {
+        return prefs.getBoolean("useSim", true) && allowed(Manifest.permission.READ_PHONE_STATE);
+    }
+    boolean contactsEnabled() {
+        return prefs.getBoolean("useContacts", true) && allowed(Manifest.permission.READ_CONTACTS);
+    }
+    String protectionIssue() {
         if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) return "Cellular calling unavailable";
         if (!notified()) return "Allow high-priority call notifications";
         if (!allowed(Manifest.permission.CALL_PHONE)) return "Allow phone calls";
@@ -127,7 +134,7 @@ public final class Assistant extends Application {
     String normalize(String raw, PhoneAccountHandle handle) {
         if (raw == null || !raw.matches("[+0-9 ()\\-./]+")) return null;
         TelephonyManager tm = getSystemService(TelephonyManager.class);
-        if (handle != null && allowed(Manifest.permission.READ_PHONE_STATE)) {
+        if (handle != null && simEnabled()) {
             try {
                 TelephonyManager sim = tm.createForPhoneAccountHandle(handle);
                 if (sim != null) tm = sim;
@@ -140,7 +147,7 @@ public final class Assistant extends Application {
     }
 
     private boolean saved(String number) {
-        if (!allowed(Manifest.permission.READ_CONTACTS)) return false;
+        if (!contactsEnabled()) return false;
         Uri lookup = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number));
         try (Cursor c = getContentResolver().query(lookup, new String[]{PhoneLookup._ID}, null, null, null)) {
             return c != null && c.moveToFirst();
