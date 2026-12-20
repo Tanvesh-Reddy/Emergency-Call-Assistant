@@ -19,11 +19,10 @@ import static app.emergency.Screen.*;
 final class LaunchFlow {
     static final int ACCESS = 101;
     static final int ROLE = 102;
-    private static final String REVIEWED = "accessReviewed";
-    static final String LOCK_ALERTS = "lockAlerts";
-    private static final String PHONE = Manifest.permission.CALL_PHONE;
+    private static final String REVIEWED = "companionAccess";
+    private static final String POWER_REVIEW = "powerReview";
+    private static final String PHONE = Manifest.permission.READ_PHONE_STATE;
     private static final String NOTIFY = Manifest.permission.POST_NOTIFICATIONS;
-    private static final String SIM = Manifest.permission.READ_PHONE_STATE;
     private static final String CONTACTS = Manifest.permission.READ_CONTACTS;
 
     private final Main host;
@@ -131,40 +130,38 @@ final class LaunchFlow {
             loadingScreen();
             return true;
         }
-        boolean dialer = app.dialer();
+        boolean screening = app.screening();
         boolean missing = !app.allowed(PHONE) || needsNotifications() || !app.notified();
-        if ((missing || !dialer) && app.enabled()) {
-            prefs.edit().putBoolean("enabled", false).apply();
-            app.sound.stop();
+        if ((missing || !screening) && app.enabled()) {
+            app.disableProtection();
         }
         if (!host.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
-                || (!dialer && !roles.isRoleAvailable(RoleManager.ROLE_DIALER))) {
-            heading(0, "Calling unavailable", "This build needs a phone with cellular calling and Android’s default Phone app option.");
+                || (!screening && !roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING))) {
+            heading(0, "Calling unavailable", "This build needs a phone with cellular calling and Android’s Caller ID and spam option.");
         } else if (!prefs.getBoolean(REVIEWED, false)) {
             overview();
         } else if (missing) {
             recover();
-        } else if (prefs.getBoolean(LOCK_ALERTS, true) && !app.fullScreen()) {
-            lockScreen();
+        } else if (!prefs.getBoolean(POWER_REVIEW, false)) {
+            battery();
         } else if (!prefs.getBoolean("heard", false)) {
             soundCheck();
-        } else if (!dialer) {
+        } else if (!screening) {
             chooseRole();
         } else {
             return false;
         }
 
-        // Someone who already chose this dialer must still be able to switch back.
-        if (dialer) alternate("Change default Phone app", this::defaultSettings);
+        if (screening) alternate("Manage caller ID apps", this::defaultSettings);
         host.button(host.root, "Exit", PAPER, host::finish);
         return true;
     }
 
     private void overview() {
-        heading(1, "Before your first call",
-                "To detect repeat calls, Call Assistant needs to be your default Phone app. You’ll make that choice in the last step.");
-        note("Phone and notifications", "Place calls and show controls to answer or decline. Both are required for this test build.");
-        note("SIM and contacts · Optional", "Match numbers across SIMs and check whether a caller is in your contacts. You can skip both.");
+        heading(1, "Keep your Phone app",
+                "Your usual dial pad and call screen stay in place. Android will ask you to choose a caller ID and spam app at the last step.");
+        note("Phone state and notifications", "Detect ringing and hang-ups. Show a background notification with controls to silence or stop alerts.");
+        note("Contacts · Recommended", "Android can skip calls from saved numbers without this permission, even if they are VIPs.");
         action("Review all permissions", () -> request(true));
         alternate("Required permissions only", () -> request(false));
         TextView local = host.text(host.root, "Test on a spare phone. Your data stays on this device.", 13, MUTED, false);
@@ -177,8 +174,7 @@ final class LaunchFlow {
         if (!app.allowed(PHONE)) permissions.add(PHONE);
         if (needsNotifications()) permissions.add(NOTIFY);
         if (!prefs.getBoolean(REVIEWED, false)) {
-            prefs.edit().putBoolean("useSim", optional).putBoolean("useContacts", optional).apply();
-            if (optional && !app.allowed(SIM)) permissions.add(SIM);
+            prefs.edit().putBoolean("useContacts", optional).apply();
             if (optional && !app.allowed(CONTACTS)) permissions.add(CONTACTS);
         }
         if (permissions.isEmpty()) {
@@ -194,14 +190,13 @@ final class LaunchFlow {
         // An Android role grant can confer permissions later. Respect the original choices.
         if (!prefs.getBoolean(REVIEWED, false)) {
             prefs.edit().putBoolean(REVIEWED, true)
-                    .putBoolean("useSim", app.simEnabled())
                     .putBoolean("useContacts", app.contactsEnabled()).apply();
         }
         host.go(0);
     }
 
     private void recover() {
-        heading(1, "Check call access", "Android still needs permission to place calls and show incoming calls. Protection is off until access is restored.");
+        heading(1, "Check call access", "Protection needs phone state and notifications. Your usual Phone app keeps handling calls.");
         if (!app.allowed(PHONE) || needsNotifications()) {
             String what = !app.allowed(PHONE) && needsNotifications() ? "Phone and notifications"
                     : !app.allowed(PHONE) ? "Phone" : "Notifications";
@@ -213,19 +208,20 @@ final class LaunchFlow {
             action("Open notifications", () -> host.system(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, host.getPackageName())));
         } else {
-            note("Phone calls", "Allow high-priority notifications for the Phone calls category so incoming calls can appear promptly.");
+            note("Background protection", "Turn on the Background protection category to see service controls.");
             action("Review call notifications", () -> host.system(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, host.getPackageName())
                     .putExtra(Settings.EXTRA_CHANNEL_ID, Assistant.CHANNEL)));
         }
     }
 
-    private void lockScreen() {
-        heading(2, "Calls on the lock screen", "Android can show full-screen call controls while your phone is locked.");
-        note("Full-screen alerts · Optional", "Without this access, you may need to tap a notification to answer or decline.");
-        action("Review full-screen access", this::fullScreenSettings);
-        alternate("Use notifications only", () -> {
-            prefs.edit().putBoolean(LOCK_ALERTS, false).apply();
+    private void battery() {
+        heading(2, "Background access", "When you switch protection on, an ongoing notification lets you stop it. Android can restart it after a reboot.");
+        note(app.batteryStatus(), "If Android restricts this app, select Battery and allow background activity in app settings. Unrestricted use can increase battery use.");
+        action("Review app battery settings", this::appSettings);
+        if (!app.unrestricted()) alternate("Review battery optimization", this::batterySettings);
+        alternate("Continue with current settings", () -> {
+            prefs.edit().putBoolean(POWER_REVIEW, true).apply();
             host.go(0);
         });
     }
@@ -244,26 +240,19 @@ final class LaunchFlow {
     }
 
     private void chooseRole() {
-        heading(4, "Choose your Phone app", "Call Assistant needs Android’s default Phone role to count missed calls and stop an alert when you answer.");
-        LinearLayout card = host.card(PINE);
-        host.text(card, "This changes everyday calls", 18, WHITE, true);
-        host.gap(card, 10);
-        host.text(card, "Call Assistant will handle dialing and the incoming and active call screens, even with protection off. Your usual Phone app stays installed.", 15, MINT, false);
-        host.gap(card, 12);
-        host.text(card, "To switch back, open Settings → Apps → Default apps → Phone app.", 15, WHITE, false);
-        host.gap(host.root, 4);
-        host.text(host.root, "Experimental build. Use a spare phone and don’t rely on it for urgent calls.", 14, MUTED, false);
-        host.gap(host.root, 15);
-        action(roleCancelled ? "Choose again" : "Choose default Phone app", () -> {
+        heading(4, "Caller ID & spam", "Choose Call Assistant for Android’s call screening role. Your normal Phone app still makes and answers calls.");
+        note("One screening app at a time", "This can replace your current spam filter. Call Assistant lets calls through. Local exclusions only mute the extra alert.");
+        note("How counting works", "An unanswered call can include a call you decline. An answered call resets the count. Test on a spare phone before relying on it.");
+        action(roleCancelled ? "Choose again" : "Choose caller ID app", () -> {
             try {
-                host.startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), ROLE);
+                host.startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), ROLE);
             } catch (RuntimeException unavailable) { defaultSettings(); }
         });
         if (roleCancelled) alternate("Open default app settings", this::defaultSettings);
     }
 
     void roleReturned() {
-        roleCancelled = !app.dialer();
+        roleCancelled = !app.screening();
         host.go(0);
     }
 
@@ -276,9 +265,7 @@ final class LaunchFlow {
         host.system(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
     }
 
-    void fullScreenSettings() {
-        if (Build.VERSION.SDK_INT >= 34)
-            host.system(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                    Uri.parse("package:" + host.getPackageName())));
+    void batterySettings() {
+        host.system(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
     }
 }

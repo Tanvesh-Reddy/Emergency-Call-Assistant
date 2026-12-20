@@ -1,10 +1,18 @@
 # On-device repeat-call policy
 
-The Android app in ../app connects Android Telecom to the Java engine. Local tests cover alert decisions, time, storage and recovery. See the [device test plan](../TESTING.md) for the hardware checks still needed.
+The [Android app](../app) uses the Java engine locally. See the [device test plan](../TESTING.md) for installation and hardware checks.
+
+## Background monitoring
+
+Android binds the caller ID and spam service for eligible calls. Screening immediately allows each incoming call, then passes its number to the running monitor. Outgoing calls are ignored. The usual Phone app handles all call controls. No dialer role, call log, answering permission or network is needed.
+
+Turning on protection starts a foreground service with a visible notification and stop control. A protected phone-state broadcast tracks call changes. While a screened call is pending, the service also checks state for up to eight seconds for ringing to begin. While ringing it checks every 750 ms in case a broadcast is lost. A two-minute safety timeout ends the session. There is no periodic phone-state polling between calls. A sticky service restart and a boot receiver can resume monitoring when opted in. Android or device power management may delay or stop it.
 
 ## Rules
 
-Use the incoming attempt plus confirmed misses from that same number in the preceding 15 minutes. The exact cutoff is excluded. Each attempt expires separately. Answering or deliberately declining resets the caller. Duplicate ringing events and unconfirmed disconnects never add misses. SIM identity is deliberately excluded from the key.
+The current attempt counts along with unanswered calls from the same number in the previous 15 minutes. Each timestamp expires separately at the exact cutoff. An observed answer resets the count. A transition from ringing directly to idle counts as unanswered and may include a deliberate decline. The companion cannot distinguish these reliably. Unconfirmed events and known overlaps are skipped. Phone state is shared across SIMs and calls, so missed events, simultaneous calls and call waiting can affect counting.
+
+Android screening does not identify the receiving SIM. Local numbers use the default SIM, network or device region. Use international numbers for VIPs and exclusions, especially when using SIMs from different countries. The same normalized caller shares one counter across SIMs.
 
 | Mode | Eligible callers | Default short / full attempts |
 | --- | --- | --- |
@@ -13,13 +21,13 @@ Use the incoming attempt plus confirmed misses from that same number in the prec
 | Study | VIPs only | First call gets full alert |
 | Meeting | All eligible callers | 5 / 7 |
 
-VIPs get a full alert on attempt one in the active schedule. A blocked number, a failed Android caller verification or a local spam entry overrides VIP status. Caller verification is carrier-dependent. It is not a spam database. Numbers with no usable identity are excluded. Users can disable unsaved numbers. Without contacts permission this leaves only VIPs. The app does not reject calls or silence ordinary Android ringing.
+VIPs receive a full alert on their first eligible call in the active schedule. Local spam exclusions and failed carrier verification suppress extra alerts. Verification depends on the carrier. Call Assistant has no access to Android’s blocked list. Private numbers and calls without a usable identity are excluded. Without Contacts access, Android may skip saved callers, including VIPs. If unsaved numbers are disabled, only verified local contact matches and reported VIPs qualify.
 
-The brief threshold can be 2–7, the full threshold 3–8 and always greater. Meeting adds two to each. Brief alerts stop after ten seconds or sooner if the call stops ringing. Full alerts continue while ringing. Audio uses the media output only after test confirmation and explicit activation, in silent mode. It leaves system settings untouched and skips playback with zero media volume or an active interruption filter. Headphones, Bluetooth and Android audio policy can affect audibility.
+The brief threshold can be 2–7, the full threshold 3–8 and always greater. Meeting adds two to each. Brief alerts stop after ten seconds or sooner if the call stops ringing. Full alerts continue while ringing within the session timeout. Audio uses the media output only after test confirmation and explicit activation, in silent mode. It leaves system settings untouched and skips playback with zero media volume or an active interruption filter. Headphones, Bluetooth and Android audio policy can affect audibility.
 
 ## Alert audio
 
-The dashboard offers twelve locally synthesized sounds and an Android document picker. A separate thread decodes the chosen audio using MediaExtractor and MediaCodec, then mixes it into a mono 16 kHz PCM clip. Only a confirmed custom selection is saved, in the no-backup directory, up to 320,000 bytes outside the call history limit. No broad media permission is required. The same sound loops for the brief alert, preview and full alert. Only the brief alert and previews have a ten-second cutoff.
+The dashboard offers twelve locally synthesized sounds and an Android document picker. A separate thread decodes the chosen audio using MediaExtractor and MediaCodec, then mixes it into a mono 16 kHz PCM clip. Only a confirmed custom selection is saved, in the no-backup directory, up to 320,000 bytes outside the call history limit. No broad media permission is required. The same sound loops for the brief alert, preview and full alert. Brief alerts, previews and the background sound check each play for up to ten seconds.
 
 ## Private storage and nightly cleanup
 

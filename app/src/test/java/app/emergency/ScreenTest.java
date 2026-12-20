@@ -21,8 +21,7 @@ public class ScreenTest {
         }
         return null;
     }
-    private static final String PHONE = android.Manifest.permission.CALL_PHONE;
-    private static final String SIM = android.Manifest.permission.READ_PHONE_STATE;
+    private static final String PHONE = android.Manifest.permission.READ_PHONE_STATE;
     private static final String CONTACTS = android.Manifest.permission.READ_CONTACTS;
     private static final String NOTIFY = android.Manifest.permission.POST_NOTIFICATIONS;
 
@@ -31,7 +30,7 @@ public class ScreenTest {
         Shadows.shadowOf(app.getPackageManager()).setSystemFeature(
                 android.content.pm.PackageManager.FEATURE_TELEPHONY, true);
         Shadows.shadowOf(app.getSystemService(android.app.role.RoleManager.class))
-                .addAvailableRole(android.app.role.RoleManager.ROLE_DIALER);
+                .addAvailableRole(android.app.role.RoleManager.ROLE_CALL_SCREENING);
         Shadows.shadowOf(app.notifications()).setNotificationPolicyAccessGranted(true);
         app.notifications().setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALL);
         app.getSystemService(android.media.AudioManager.class).setStreamVolume(3, 5, 0);
@@ -40,7 +39,7 @@ public class ScreenTest {
 
     private void holdRole(Assistant app) {
         Shadows.shadowOf(app.getSystemService(android.app.role.RoleManager.class))
-                .addHeldRole(android.app.role.RoleManager.ROLE_DIALER);
+                .addHeldRole(android.app.role.RoleManager.ROLE_CALL_SCREENING);
     }
 
     private Main launch() {
@@ -57,8 +56,8 @@ public class ScreenTest {
         Assistant app = device();
         Shadows.shadowOf(app).grantPermissions(PHONE, NOTIFY);
         holdRole(app);
-        app.prefs.edit().putBoolean("accessReviewed", true).putBoolean("heard", true)
-                .putBoolean("lockAlerts", false).apply();
+        app.prefs.edit().putBoolean("companionAccess", true).putBoolean("heard", true)
+                .putBoolean("powerReview", true).apply();
         return launch();
     }
 
@@ -80,7 +79,7 @@ public class ScreenTest {
     @Test public void pausedSoundTestAndDenialDoNotConfirmHearing() {
         Assistant app = device();
         Shadows.shadowOf(app).grantPermissions(PHONE, NOTIFY);
-        app.prefs.edit().putBoolean("accessReviewed", true).putBoolean("lockAlerts", false).apply();
+        app.prefs.edit().putBoolean("companionAccess", true).putBoolean("powerReview", true).apply();
         Main a = launch();
         find(a.root, "Play test sound").performClick();
         assertTrue(app.sound.playing());
@@ -89,7 +88,7 @@ public class ScreenTest {
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         assertFalse(app.sound.playing());
         assertFalse(app.prefs.getBoolean("heard", false));
-        assertNull(find(a.root, "Choose your Phone app"));
+        assertNull(find(a.root, "Caller ID & spam"));
         assertNotNull(find(a.root, "Play test sound"));
         find(a.root, "Play test sound").performClick();
         a.onPause();
@@ -111,17 +110,18 @@ public class ScreenTest {
 
     @Test public void reviewBeforeDashboard() {
         Assistant app = device();
-        Shadows.shadowOf(app).denyPermissions(PHONE, SIM, CONTACTS, NOTIFY);
+        Shadows.shadowOf(app).denyPermissions(PHONE, CONTACTS, NOTIFY);
         Main a = launch();
-        assertNotNull(find(a.root, "Before your first call"));
+        assertNotNull(find(a.root, "Keep your Phone app"));
         assertNull(find(a.root, "Ring rules"));
         find(a.root, "Review all permissions").performClick();
         org.robolectric.shadows.ShadowActivity.PermissionsRequest prompt =
                 Shadows.shadowOf(a).getLastRequestedPermission();
-        assertArrayEquals(new String[]{PHONE, NOTIFY, SIM, CONTACTS}, prompt.requestedPermissions);
+        assertArrayEquals(new String[]{PHONE, NOTIFY, CONTACTS}, prompt.requestedPermissions);
         Shadows.shadowOf(app).grantPermissions(PHONE, NOTIFY);
-        a.onRequestPermissionsResult(LaunchFlow.ACCESS, prompt.requestedPermissions, new int[]{0,0,-1,-1});
-        if (!app.fullScreen()) find(a.root, "Use notifications only").performClick();
+        a.onRequestPermissionsResult(LaunchFlow.ACCESS, prompt.requestedPermissions, new int[]{0,0,-1});
+        assertNotNull(find(a.root, "Background access"));
+        find(a.root, "Continue with current settings").performClick();
         assertNull(find(a.root, "Ring rules"));
         assertNotNull(find(a.root, "Check the alert sound"));
         find(a.root, "Play test sound").performClick();
@@ -129,17 +129,16 @@ public class ScreenTest {
                 .getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         assertTrue(app.prefs.getBoolean("heard", false));
-        assertFalse(app.dialer());
+        assertFalse(app.screening());
         assertNull(find(a.root, "Protection off"));
-        assertNotNull(find(a.root, "Choose your Phone app"));
+        assertNotNull(find(a.root, "Caller ID & spam"));
         a.onActivityResult(LaunchFlow.ROLE, android.app.Activity.RESULT_CANCELED, null);
         assertNotNull(find(a.root, "Choose again"));
         assertNull(find(a.root, "Emergency contacts"));
         holdRole(app);
-        Shadows.shadowOf(app).grantPermissions(SIM, CONTACTS);
+        Shadows.shadowOf(app).grantPermissions(CONTACTS);
         a.onActivityResult(LaunchFlow.ROLE, android.app.Activity.RESULT_OK, null);
         assertNotNull(find(a.root, "Protection off"));
-        assertFalse(app.simEnabled());
         assertFalse(app.contactsEnabled());
         assertNull(find(a.root, "Set up  ›"));
         assertNotNull(find(a.root, "Privacy & data"));
@@ -147,7 +146,7 @@ public class ScreenTest {
 
     @Test public void missingRequiredAccessKeepsDashboardClosed() {
         Assistant app = device();
-        Shadows.shadowOf(app).denyPermissions(PHONE, SIM, CONTACTS, NOTIFY);
+        Shadows.shadowOf(app).denyPermissions(PHONE, CONTACTS, NOTIFY);
         Main a = launch();
         find(a.root, "Required permissions only").performClick();
         org.robolectric.shadows.ShadowActivity.PermissionsRequest prompt =
@@ -158,19 +157,18 @@ public class ScreenTest {
         assertNotNull(find(a.root, "Open app settings"));
         assertNull(find(a.root, "Ring rules"));
         assertFalse(app.enabled());
-        assertFalse(app.dialer());
+        assertFalse(app.screening());
     }
 
     @Test public void revocationRechecksRequiredAccess() {
         Main a = returningUser();
         assertNotNull(find(a.root, "Protection off"));
-        assertFalse(a.app.useFullScreen());
         assertNull(Shadows.shadowOf(a).getLastRequestedPermission());
         a.app.prefs.edit().putBoolean("enabled", true).apply();
         Shadows.shadowOf(a.app).denyPermissions(PHONE);
         a.draw();
         assertNotNull(find(a.root, "Check call access"));
-        assertNotNull(find(a.root, "Change default Phone app"));
+        assertNotNull(find(a.root, "Manage caller ID apps"));
         assertNull(find(a.root, "Ring rules"));
         assertFalse(a.app.enabled());
         Shadows.shadowOf(a.app).grantPermissions(PHONE);
@@ -203,14 +201,17 @@ public class ScreenTest {
         a.go(0);
         assertNotNull(find(a.root,"Test emergency ring"));
     }
-    @Test public void dialpad(){
-        Dial a=Robolectric.buildActivity(Dial.class).setup().get();
-        find(a.root,"2").performClick();
-        find(a.root,"3").performClick();
-        assertNotNull(find(a.root,"23"));
-        find(a.root,"Delete").performClick();
-        assertNull(find(a.root,"23"));
+    @Test public void companionDashboard() {
+        Main a = returningUser();
+        assertNull(find(a.root, "Dial"));
+        find(a.root, "Background").performClick();
+        assertNotNull(find(a.root, "Monitor stopped"));
+        assertFalse(find(a.root, "Start 10-second check").isEnabled());
+        find(a.root, "Review app battery settings").performClick();
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Shadows.shadowOf(a).getNextStartedActivity().getAction());
     }
+
     @Test public void toneBrowserAndPicker() {
         Main a = returningUser();
         ((View) find(a.root, "Alert sound").getParent().getParent()).performClick();

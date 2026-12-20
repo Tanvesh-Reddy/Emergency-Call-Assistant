@@ -107,16 +107,4 @@ abstract class Screen extends Activity {
         box.addView(field, -1, -2);
         return field;
     }
-    void keypad(LinearLayout box, java.util.function.Consumer<Character> press) {
-        for (String digits : new String[]{"123","456","789","*0#"}) {
-            LinearLayout line = row(box);
-            for (char digit : digits.toCharArray()) {
-                Button b = button(line, String.valueOf(digit), WHITE, () -> press.accept(digit));
-                flex(b);
-                b.setTextSize(22);
-                if (digit != '#') gap(line, 8);
-            }
-            gap(box, 8);
-        }
-    }
 }

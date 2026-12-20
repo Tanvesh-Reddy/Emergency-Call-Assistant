@@ -1,0 +1,325 @@
+package app.emergency;
+
+import android.app.*;
+import android.app.role.RoleManager;
+import android.content.*;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.Looper;
+import android.provider.Settings;
+import android.telecom.Call;
+import android.telephony.TelephonyManager;
+import java.time.Duration;
+import java.util.concurrent.*;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.Config;
+import org.robolectric.android.controller.ServiceController;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowCallScreeningService;
+import org.robolectric.util.ReflectionHelpers;
+import static android.telephony.TelephonyManager.*;
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk={29,33,34,35},application=BackgroundTest.LocalApp.class)
+public class BackgroundTest {
+    /** Robolectric does not provide the device AndroidKeyStore. Keep the real file and policy. */
+    public static class LocalApp extends Assistant {
+        @Override public void onCreate() {
+            Settings.Global.putInt(getContentResolver(), Settings.Global.BOOT_COUNT, 5);
+            super.onCreate();
+        }
+        @Override SecretKey callerKey() { return new SecretKeySpec(new byte[32], "HmacSHA256"); }
+    }
+
+    private Assistant app;
+    private TelephonyManager phone;
+    private Screening screens;
+    private ProtectionService monitor;
+    private ServiceController<ProtectionService> control;
+    private long next;
+    private static final String NUMBER = "+12025550123";
+
+    private void drain() throws Exception {
+        CountDownLatch latch = new CountDownLatch(1);
+        app.worker.post(latch::countDown);
+        assertTrue(latch.await(5, TimeUnit.SECONDS));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse("Local call history failed", app.prefs.getBoolean("fault", false));
+    }
+
+    @Before public void setup() throws Exception {
+        app = (Assistant) RuntimeEnvironment.getApplication();
+        shadowOf(app).grantPermissions(android.Manifest.permission.READ_PHONE_STATE,
+                android.Manifest.permission.POST_NOTIFICATIONS);
+        shadowOf(app.getSystemService(RoleManager.class)).addHeldRole(RoleManager.ROLE_CALL_SCREENING);
+        shadowOf(app.getPackageManager()).setSystemFeature("android.hardware.telephony", true);
+        shadowOf(app.notifications()).setNotificationPolicyAccessGranted(true);
+        app.notifications().setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
+        AudioManager audio = app.getSystemService(AudioManager.class);
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 6, 0);
+        audio.setRingerMode(AudioManager.RINGER_MODE_SILENT);
+        phone = app.getSystemService(TelephonyManager.class);
+        shadowOf(phone).setSimCountryIso("us");
+        app.prefs.edit().putBoolean("heard",true).putBoolean("companionAccess",true)
+                .putBoolean("powerReview",true).putBoolean("enabled",true).apply();
+        drain();
+        control = Robolectric.buildService(ProtectionService.class).create();
+        monitor = control.get();
+        assertEquals(Service.START_STICKY, monitor.onStartCommand(new Intent(),0,1));
+        assertSame(monitor, app.monitor);
+        assertTrue(shadowOf(monitor).isLastForegroundNotificationAttached());
+        screens = Robolectric.buildService(Screening.class).create().get();
+    }
+
+    @After public void finish() { if (control != null) control.destroy(); }
+
+    private void state(int value) throws Exception {
+        shadowOf(phone).setCallState(value);
+        app.sendBroadcast(new Intent(ACTION_PHONE_STATE_CHANGED));
+        shadowOf(Looper.getMainLooper()).idle();
+        drain();
+    }
+    private void screen(long time, String number) throws Exception {
+        Call.Details call = Shadow.newInstanceOf(Call.Details.class);
+        ReflectionHelpers.setField(call,"mHandle", Uri.fromParts("tel",number,null));
+        ReflectionHelpers.setField(call,"mCallDirection",Call.Details.DIRECTION_INCOMING);
+        ReflectionHelpers.setField(call,"mCreationTimeMillis",time);
+        screens.onScreenCall(call);
+        ShadowCallScreeningService shadow = Shadow.extract(screens);
+        android.telecom.CallScreeningService.CallResponse response =
+                shadow.getLastRespondToCallInput().get().getCallResponse();
+        assertFalse(response.getDisallowCall());
+        assertFalse(response.getRejectCall());
+        assertFalse(response.getSilenceCall());
+        drain();
+    }
+    private void ring() throws Exception {
+        screen(++next, NUMBER);
+        state(CALL_STATE_RINGING);
+    }
+
+    @Test public void dashboardDestroyedAndFiveIncomingCalls() throws Exception {
+        org.robolectric.android.controller.ActivityController<Main> window =
+                Robolectric.buildActivity(Main.class).setup();
+        window.pause().stop().destroy();
+        assertEquals(0, app.visibleScreens);
+        for (int i=1; i<=5; i++) {
+            ring();
+            assertEquals("Call " + i, i>=3, app.sound.playing());
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11));
+            assertEquals(i==5, app.sound.playing());
+            state(CALL_STATE_IDLE);
+            assertFalse(app.sound.playing());
+        }
+        assertEquals(3,app.today());
+    }
+
+    @Test public void answerResetsAndDuplicateDoesNotAdvance() throws Exception {
+        state(CALL_STATE_RINGING);
+        screen(++next, NUMBER);
+        screen(next, NUMBER);
+        state(CALL_STATE_IDLE);
+        ring();
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        ring();
+        assertTrue(app.sound.playing());
+        state(CALL_STATE_OFFHOOK);
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        ring();
+        assertFalse(app.sound.playing());
+    }
+
+    @Test public void screeningWithoutRingingCannotCauseAnAlert() throws Exception {
+        app.prefs.edit().putInt("short",2).apply();
+        screen(++next,NUMBER);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9));
+        state(CALL_STATE_RINGING);
+        state(CALL_STATE_IDLE);
+        ring();
+        assertFalse(app.sound.playing());
+    }
+
+    @Test public void screeningRoleLostStopsMonitor() throws Exception {
+        ring();
+        shadowOf(app.getSystemService(RoleManager.class)).removeHeldRole(RoleManager.ROLE_CALL_SCREENING);
+        state(CALL_STATE_IDLE);
+        assertFalse(app.enabled());
+        assertTrue(shadowOf(monitor).isStoppedBySelf());
+    }
+
+    @Test public void checkRunsWhenActivityStoppedAndIsSilentAfterTimeout() throws Exception {
+        org.robolectric.android.controller.ActivityController<Main> window =
+                Robolectric.buildActivity(Main.class).setup();
+        monitor.scheduleProbe();
+        window.pause().stop();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
+        assertTrue(app.sound.playing());
+        assertTrue(app.prefs.getString("probe","").contains("background"));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
+        assertFalse(app.sound.playing());
+        assertEquals(0,app.today());
+        window.destroy();
+    }
+
+    @Test public void noProbeResultWhenVisible() {
+        org.robolectric.android.controller.ActivityController<Main> window =
+                Robolectric.buildActivity(Main.class).setup();
+        monitor.scheduleProbe();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
+        assertFalse(app.sound.playing());
+        assertTrue(app.prefs.getString("probe","").contains("visible"));
+        window.pause().stop().destroy();
+    }
+
+    @Test public void screenOffAndNotificationControls() throws Exception {
+        shadowOf(app.getSystemService(android.os.PowerManager.class)).setIsInteractive(false);
+        ring();
+        state(CALL_STATE_IDLE);
+        ring();
+        state(CALL_STATE_IDLE);
+        ring();
+        assertTrue(app.sound.playing());
+        Notification notice = shadowOf(app.notifications()).getNotification(408);
+        assertEquals("Silence",notice.actions[0].title.toString());
+        notice.actions[0].actionIntent.send();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(app.sound.playing());
+        assertTrue(app.enabled());
+        state(CALL_STATE_IDLE);
+        ring();
+        assertTrue(app.sound.playing());
+        // A delayed notification tap from the previous call cannot stop this one.
+        notice.actions[0].actionIntent.send();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(app.sound.playing());
+        notice.actions[1].actionIntent.send();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(app.enabled());
+        assertFalse(app.sound.playing());
+    }
+
+    @Test public void serviceRestartAndDoNotDisturb() throws Exception {
+        ring();
+        state(CALL_STATE_IDLE);
+        ring();
+        state(CALL_STATE_IDLE);
+        control.destroy();
+        assertNull(app.monitor);
+        control = Robolectric.buildService(ProtectionService.class).create();
+        monitor = control.get();
+        assertEquals(Service.START_STICKY, monitor.onStartCommand(null,0,2));
+        app.notifications().setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE);
+        ring();
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        app.notifications().setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
+        ring();
+        assertTrue(app.sound.playing());
+        shadowOf(phone).setCallState(CALL_STATE_IDLE);
+        // Simulate losing the terminal broadcast while Android still reports IDLE.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertFalse(app.sound.playing());
+    }
+
+    @Test public void pendingTestYieldsToActualPhoneState() throws Exception {
+        monitor.scheduleProbe();
+        assertTrue(monitor.checking());
+        state(CALL_STATE_RINGING);
+        assertFalse(monitor.checking());
+        state(CALL_STATE_IDLE);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(12));
+        assertFalse(app.sound.playing());
+    }
+
+    @Test public void noCallHandlingOrDialingPrivileges() throws Exception {
+        android.content.pm.PackageManager pm = app.getPackageManager();
+        android.content.pm.PackageInfo info = pm.getPackageInfo(app.getPackageName(),
+                android.content.pm.PackageManager.GET_PERMISSIONS | android.content.pm.PackageManager.GET_SERVICES);
+        java.util.List<String> permissions = java.util.Arrays.asList(info.requestedPermissions);
+        assertFalse(permissions.contains(android.Manifest.permission.CALL_PHONE));
+        assertFalse(permissions.contains(android.Manifest.permission.READ_CALL_LOG));
+        assertFalse(permissions.contains(android.Manifest.permission.ANSWER_PHONE_CALLS));
+        assertFalse(permissions.contains(android.Manifest.permission.USE_FULL_SCREEN_INTENT));
+        assertTrue(pm.queryIntentActivities(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + NUMBER))
+                .setPackage(app.getPackageName()), 0).isEmpty());
+        for (android.content.pm.ServiceInfo service : info.services) {
+            assertNotEquals(android.Manifest.permission.BIND_INCALL_SERVICE,service.permission);
+        }
+    }
+
+    @Test public void rebootHonorsOptIn() {
+        RestoreProtection receiver = new RestoreProtection();
+        app.prefs.edit().putBoolean("enabled",false).apply();
+        receiver.onReceive(app, new Intent(Intent.ACTION_BOOT_COMPLETED));
+        assertNull(shadowOf(app).getNextStartedService());
+        app.prefs.edit().putBoolean("enabled",true).apply();
+        receiver.onReceive(app, new Intent(Intent.ACTION_BOOT_COMPLETED));
+        assertEquals(ProtectionService.class.getName(),shadowOf(app).getNextStartedService().getComponent().getClassName());
+    }
+
+    @Test public void notificationPermissionLostDuringCountdown() {
+        monitor.scheduleProbe();
+        shadowOf(app.notifications()).setNotificationsEnabled(false);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
+        assertFalse(app.sound.playing());
+        assertFalse(app.enabled());
+        assertTrue(shadowOf(monitor).isStoppedBySelf());
+        assertTrue(app.prefs.getString("probe","").contains("Access changed"));
+    }
+
+    @Test public void revokingPhoneAccessStopsLiveAlertAndPreventsRestart() throws Exception {
+        ring();
+        state(CALL_STATE_IDLE);
+        ring();
+        state(CALL_STATE_IDLE);
+        ring();
+        assertTrue(app.sound.playing());
+        shadowOf(app).denyPermissions(android.Manifest.permission.READ_PHONE_STATE);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertFalse(app.sound.playing());
+        assertTrue(shadowOf(monitor).isStoppedBySelf());
+        assertFalse(app.enabled());
+        assertEquals(Service.START_NOT_STICKY, monitor.onStartCommand(null, 0, 2));
+    }
+
+    @Test public void callersStaySeparateAndOverlappingCallsAreSkipped() throws Exception {
+        ring();
+        state(CALL_STATE_IDLE);
+        ring();
+        state(CALL_STATE_IDLE);
+        screen(++next,"+12025550128");
+        state(CALL_STATE_RINGING);
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        ring();
+        assertTrue(app.sound.playing());
+        screen(++next,"+12025550128");
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        screen(++next,"+12025550128");
+        state(CALL_STATE_RINGING);
+        assertFalse(app.sound.playing());
+    }
+
+    @Test public void changingRingerModeStopsAudioAndRemovesSilenceAction() throws Exception {
+        app.prefs.edit().putInt("short",2).apply();
+        ring();
+        state(CALL_STATE_IDLE);
+        ring();
+        assertTrue(app.sound.playing());
+        app.getSystemService(AudioManager.class).setRingerMode(AudioManager.RINGER_MODE_NORMAL);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertFalse(app.sound.playing());
+        Notification notice = shadowOf(app.notifications()).getNotification(408);
+        assertEquals(1, notice.actions.length);
+        assertEquals("Turn off",notice.actions[0].title.toString());
+    }
+}

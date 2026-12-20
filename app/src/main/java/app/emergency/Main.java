@@ -35,6 +35,17 @@ public final class Main extends Screen {
         state.putInt("page", page);
         super.onSaveInstanceState(state);
     }
+    @Override protected void onStart() {
+        super.onStart();
+        app.visibleScreens++;
+        if (app.monitor != null && !app.monitor.checking()) app.monitor.cancelProbe();
+    }
+
+    @Override protected void onStop() {
+        app.visibleScreens--;
+        super.onStop();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         visible = true;
@@ -76,14 +87,14 @@ public final class Main extends Screen {
         if (page != 0) {
             button(header, "‹  Back", WHITE, () -> go(0));
             gap(header, 12);
-            text(header, new String[]{"", "Ring rules", "Callers", "Privacy & data", "Alert sound"}[page], 22, INK, true);
+            text(header, new String[]{"", "Ring rules", "Callers", "Privacy & data", "Alert sound", "Background"}[page], 22, INK, true);
         } else {
             ImageView logo = new ImageView(this);
             logo.setImageResource(R.drawable.shield);
             header.addView(logo, dp(36), dp(36));
             gap(header, 8);
             flex(text(header, "Call Assistant", 20, INK, true));
-            button(header, "Dial", WHITE, () -> startActivity(new Intent(this, Dial.class)));
+            button(header, "Background", WHITE, () -> go(5));
         }
         gap(root, 18);
         switch (page) {
@@ -91,6 +102,7 @@ public final class Main extends Screen {
             case 2: people(); break;
             case 3: privacy(); break;
             case 4: tones(); break;
+            case 5: background(); break;
             default: home();
         }
         gap(root, 20);
@@ -130,14 +142,16 @@ public final class Main extends Screen {
                 else draw();
                 return;
             }
-            p.edit().putBoolean("enabled", value).apply();
-            if (!value) app.clear(false, this::draw);
+            if (value) app.startProtection();
+            else app.disableProtection();
             draw();
         });
-        text(hero, !on ? "Protection off" : issue != null ? "Check protection" :
+        boolean waiting = on && app.monitor == null;
+        text(hero, !on ? "Protection off" : waiting ? "Service inactive" : issue != null ? "Check protection" :
                 !active ? "Scheduled" : app.silent() ? "Protection on" : "On standby", 29, WHITE, true);
         gap(hero, 8);
-        text(hero, issue != null ? issue : !on ? "Switch on to watch for repeat calls." :
+        text(hero, waiting ? "Open Background to restart monitoring." :
+                issue != null ? issue : !on ? "Switch on for a background service with a visible notification." :
                 !active ? "Starts at " + time(policy.start) : app.silent() ?
                 "Ready for repeat calls in silent mode." : "Extra alerts start when you set your phone to silent.",
                 15, MINT, false);
@@ -146,6 +160,11 @@ public final class Main extends Screen {
         flex(text(bottom, app.today() + " alerts today", 15, WHITE, true));
         button(bottom, "Privacy & data", MINT, () -> go(3));
 
+        if (app.restricted() || !app.allowed(Manifest.permission.READ_CONTACTS)) {
+            text(root, app.restricted() ? "Android restricts background activity. Review Background." :
+                    "Saved callers may be skipped without Contacts access.", 14, MUTED, false);
+            gap(root, 8);
+        }
         section("Protection mode");
         for (int i = 0; i < 4; i += 2) {
             LinearLayout line = row(root);
@@ -260,10 +279,10 @@ public final class Main extends Screen {
             gap(box, 12);
             button(box, "Contact preferences", MINT, () -> go(3));
             gap(box, 6);
-            text(box, "Without access, turning off unsaved callers leaves only VIPs.", 13, MUTED, false);
+            text(box, "Android may skip saved callers without Contacts access. Turning off unsaved numbers leaves only VIPs that Android reports.", 13, MUTED, false);
         }
         list("vip", "VIP contacts", "Full ring on the first eligible call, including in Study and Meeting.");
-        list("block", "Spam exclusions", "No extra alerts for these numbers, system blocks or failed caller verification. This does not reject calls.");
+        list("block", "Spam exclusions", "No extra alerts for these numbers or failed caller verification. This does not reject calls.");
     }
     void list(String key, String title, String hint) {
         section(title);
@@ -350,7 +369,7 @@ public final class Main extends Screen {
                 .setPositiveButton("Play", (d,w) -> preview(null, uri)).show();
     }
 
-    private boolean idlePhone() { return app.phone == null || app.phone.sessions.isEmpty(); }
+    private boolean idlePhone() { return app.callState() == android.telephony.TelephonyManager.CALL_STATE_IDLE; }
 
     private void preview(Tones tone, Uri uri) {
         if (!idlePhone()) { app.toast("Wait until the call ends"); return; }
@@ -393,7 +412,7 @@ public final class Main extends Screen {
     }
 
     void test() {
-        if (app.phone != null && !app.phone.sessions.isEmpty()) { app.toast("Wait until the call ends"); return; }
+        if (!idlePhone()) { app.toast("Wait until the call ends"); return; }
         String issue = app.soundIssue();
         if (issue != null) { app.toast(issue); return; }
         new AlertDialog.Builder(this).setTitle("Test " + app.sound.name() + " for 10 seconds?")
@@ -411,7 +430,8 @@ public final class Main extends Screen {
         testing = new AlertDialog.Builder(this).setTitle("Did you hear the sound?")
                 .setMessage("Either button stops playback immediately.")
                 .setNegativeButton("No · stop", (a,b) -> {
-                    p.edit().putBoolean("heard", false).putBoolean("enabled", false).apply();
+                    p.edit().putBoolean("heard", false).apply();
+                    if (app.enabled()) app.disableProtection();
                     app.toast("Check media volume and connected headphones before retrying");
                     draw();
                 })
@@ -426,33 +446,69 @@ public final class Main extends Screen {
     void system(Intent intent) {
         try { startActivity(intent); } catch (RuntimeException e) { app.toast("Open Android settings for this app"); }
     }
+    private void background() {
+        ProtectionService service = app.monitor;
+        boolean live = service != null && app.enabled();
+        LinearLayout box = card(PINE);
+        text(box, live ? "Monitor running" : "Monitor stopped", 23, WHITE, true);
+        gap(box, 9);
+        text(box, app.batteryStatus(), 16, MINT, true);
+        gap(box, 10);
+        text(box, "Protection uses phone state and call screening. Your usual Phone app handles incoming and outgoing calls.", 15, WHITE, false);
+        gap(box, 12);
+        button(box, live ? "Turn off protection" : "Start protection", MINT, () -> {
+            if (live) app.disableProtection();
+            else if (app.protectionIssue() != null) app.toast(app.protectionIssue());
+            else app.startProtection();
+        });
+
+        section("Background sound check");
+        box = card(WHITE);
+        text(box, "Start the check and press Home within 10 seconds. Leave this app in the background. The selected sound will play for up to 10 seconds at media volume.", 15, INK, false);
+        gap(box, 12);
+        text(box, "Tests the running service and audio only. Check your headphones before playing.", 14, MUTED, false);
+        gap(box, 12);
+        boolean testing = live && service.checking();
+        Button check = button(box, testing ? "Cancel check" : "Start 10-second check", GREEN, () -> {
+            if (testing) { service.cancelProbe(); return; }
+            if (!idlePhone()) { app.toast("Wait until the call ends"); return; }
+            if (app.soundIssue() != null) { app.toast(app.soundIssue()); return; }
+            service.scheduleProbe();
+        });
+        check.setEnabled(live);
+        if (!live) check.setAlpha(.45f);
+        gap(box, 12);
+        if (testing) text(box, "Press Home now. Return after you hear the sound.", 15, GREEN, true);
+        else if (!live) text(box, "Start protection to run this check.", 14, MUTED, false);
+        else if (p.contains("probe")) {
+            String stamp = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,
+                    java.text.DateFormat.SHORT).format(new Date(p.getLong("probeTime", 0)));
+            text(box, stamp + "  ·  " + p.getString("probe", ""), 14, MUTED, false);
+        }
+
+        section("Battery settings");
+        box = card(WHITE);
+        text(box, "If protection stops overnight, allow background activity for Emergency Call Assistant in Android’s battery settings. Force stop prevents monitoring.", 15, MUTED, false);
+        gap(box, 12);
+        button(box, "Review app battery settings", MINT, launch::appSettings);
+        gap(box, 8);
+        button(box, "Battery optimization", PAPER, launch::batterySettings);
+    }
+
     void privacy() {
         LinearLayout box = card(PINE);
-        text(box, "Default Phone app", 19, WHITE, true);
+        text(box, "Caller ID & spam", 19, WHITE, true);
         gap(box, 9);
-        text(box, "Call Assistant handles ordinary calls even when alerts are off. Switching back to another Phone app stops repeat-call protection.", 15, MINT, false);
+        text(box, "Your Phone app stays in place. To restore another spam filter, switch the caller ID app in Android. This stops repeat-call monitoring.", 15, MINT, false);
         gap(box, 14);
-        button(box, "Change default Phone app", MINT, launch::defaultSettings);
+        button(box, "Manage default apps", MINT, launch::defaultSettings);
         section("Optional access");
         box = card(WHITE);
-        if (app.allowed(Manifest.permission.READ_PHONE_STATE))
-            setting(box, "useSim", "SIM detection", "Match local numbers using each SIM’s country.", true);
-        else text(box, "SIM detection is off. Allow phone state in Android to use it.", 15, MUTED, false);
-        divider(box);
         if (app.allowed(Manifest.permission.READ_CONTACTS))
             setting(box, "useContacts", "Contact checks", "Check saved numbers when you filter unknown callers.", true);
         else text(box, "Contact checks are off. Allow contacts in Android to use them.", 15, MUTED, false);
         gap(box, 12);
         button(box, "Android app settings", PAPER, launch::appSettings);
-        if (Build.VERSION.SDK_INT >= 34) {
-            divider(box);
-            if (app.fullScreen()) {
-                setting(box, LaunchFlow.LOCK_ALERTS, "Full-screen calls",
-                        "Show incoming calls over the lock screen when Android permits.", true);
-            } else {
-                button(box, "Review full-screen access", PAPER, launch::fullScreenSettings);
-            }
-        }
         section("On this device");
         box = card(WHITE);
         text(box, "No uploads, tracking or recordings. Clearing data leaves your system call log and Android permissions unchanged.", 14, MUTED, false);

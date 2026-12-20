@@ -9,9 +9,7 @@ import android.database.Cursor;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.*;
-import android.provider.BlockedNumberContract;
 import android.provider.ContactsContract.PhoneLookup;
-import android.telecom.*;
 import android.telephony.*;
 import android.util.Base64;
 import java.nio.charset.StandardCharsets;
@@ -19,26 +17,32 @@ import java.time.*;
 import java.util.*;
 import javax.crypto.Mac;
 
-public final class Assistant extends Application {
+public class Assistant extends Application {
     SharedPreferences prefs;
     Handler worker;
     final Handler ui = new Handler(Looper.getMainLooper());
     private AndroidCallHistory history;
     Sound sound;
-    PhoneService phone;
+    ProtectionService monitor;
+    int visibleScreens;
     Runnable refresh;
     int generation;
-    static final String CHANNEL = "calls";
+    static final String CHANNEL = "call_protection";
 
     @Override public void onCreate() {
         super.onCreate();
         prefs = getSharedPreferences("assistant", MODE_PRIVATE);
+        // A previous dialer build never opted in to this role or its ongoing service.
+        if (!prefs.getBoolean("companion", false)) {
+            prefs.edit().putBoolean("companion", true).putBoolean("enabled", false)
+                    .remove("heard").remove("accessReviewed").remove("lockAlerts").apply();
+        }
         HandlerThread thread = new HandlerThread("Local history");
         thread.start();
         worker = new Handler(thread.getLooper());
         sound = new Sound(this);
-        NotificationChannel channel = new NotificationChannel(CHANNEL, "Phone calls",
-                NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel channel = new NotificationChannel(CHANNEL, "Background protection",
+                NotificationManager.IMPORTANCE_LOW);
         channel.setSound(null, null);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         notifications().createNotificationChannel(channel);
@@ -49,16 +53,58 @@ public final class Assistant extends Application {
 
     NotificationManager notifications() { return getSystemService(NotificationManager.class); }
     boolean allowed(String permission) { return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED; }
-    boolean dialer() { return getSystemService(RoleManager.class).isRoleHeld(RoleManager.ROLE_DIALER); }
+    boolean screening() {
+        return getSystemService(RoleManager.class).isRoleHeld(RoleManager.ROLE_CALL_SCREENING);
+    }
+    boolean accessReady() {
+        return prefs.getBoolean("heard", false) && allowed(Manifest.permission.READ_PHONE_STATE)
+                && notified() && screening();
+    }
+    boolean unrestricted() {
+        return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+    }
+    boolean restricted() { return getSystemService(ActivityManager.class).isBackgroundRestricted(); }
+
+    @SuppressWarnings("deprecation")
+    int callState() {
+        if (!allowed(Manifest.permission.READ_PHONE_STATE)) return -1;
+        try { return getSystemService(TelephonyManager.class).getCallState(); }
+        catch (RuntimeException unavailable) { return -1; }
+    }
+
+    String batteryStatus() {
+        if (restricted()) return "Background activity restricted";
+        return unrestricted() ? "Battery optimization off" : "Standard battery optimization";
+    }
+
+    void startProtection() {
+        if (!accessReady()) return;
+        prefs.edit().putBoolean("enabled", true).apply();
+        try { startForegroundService(new Intent(this, ProtectionService.class)); }
+        catch (RuntimeException denied) { startupFailed(); }
+    }
+
+    void startupFailed() {
+        prefs.edit().putBoolean("enabled", false).apply();
+        toast("Android could not start protection. Check battery and notification settings.");
+        ui.post(this::changed);
+    }
+
+    void disableProtection() {
+        prefs.edit().putBoolean("enabled", false).apply();
+        stopService(new Intent(this, ProtectionService.class));
+        clear(false, this::changed);
+        ui.post(this::changed);
+    }
+
     boolean enabled() { return prefs.getBoolean("enabled", false); }
     boolean bridge() { return prefs.getBoolean("bridge", true); }
     boolean notified() {
         NotificationChannel channel = notifications().getNotificationChannel(CHANNEL);
-        return notifications().areNotificationsEnabled() && channel != null
-                && channel.getImportance() >= NotificationManager.IMPORTANCE_HIGH;
+        return (Build.VERSION.SDK_INT < 33 || allowed(Manifest.permission.POST_NOTIFICATIONS))
+                && notifications().areNotificationsEnabled() && channel != null
+                && channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
-    boolean fullScreen() { return Build.VERSION.SDK_INT < 34 || notifications().canUseFullScreenIntent(); }
-    boolean useFullScreen() { return prefs.getBoolean(LaunchFlow.LOCK_ALERTS, true) && fullScreen(); }
     boolean silent() { return getSystemService(AudioManager.class).getRingerMode() == AudioManager.RINGER_MODE_SILENT; }
     String soundIssue() {
         if (notifications().getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL)
@@ -67,17 +113,14 @@ public final class Assistant extends Application {
             return "Media volume is muted";
         return null;
     }
-    boolean simEnabled() {
-        return prefs.getBoolean("useSim", true) && allowed(Manifest.permission.READ_PHONE_STATE);
-    }
     boolean contactsEnabled() {
         return prefs.getBoolean("useContacts", true) && allowed(Manifest.permission.READ_CONTACTS);
     }
     String protectionIssue() {
         if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) return "Cellular calling unavailable";
-        if (!notified()) return "Allow high-priority call notifications";
-        if (!allowed(Manifest.permission.CALL_PHONE)) return "Allow phone calls";
-        if (!dialer()) return "Set as default phone app";
+        if (!notified()) return "Allow protection notifications";
+        if (!allowed(Manifest.permission.READ_PHONE_STATE)) return "Allow phone state access";
+        if (!screening()) return "Choose Call Assistant for caller ID and spam";
         if (!prefs.getBoolean("heard", false)) return "Test the ring and confirm you heard it";
         if (prefs.getBoolean("fault", false)) return "Storage unavailable • clear history to retry";
         if (policy().mode == Policy.Mode.STUDY && entries("vip").isEmpty()) return "Add a VIP for Study mode";
@@ -91,8 +134,10 @@ public final class Assistant extends Application {
     }
     static int minute() { return LocalTime.now().toSecondOfDay() / 60; }
 
+    javax.crypto.SecretKey callerKey() throws Exception { return AndroidCallHistory.deviceKey(); }
+
     private AndroidCallHistory history() throws Exception {
-        if (history == null) history = new AndroidCallHistory(this, bridge(), failure -> reportError());
+        if (history == null) history = new AndroidCallHistory(this, callerKey(), bridge(), failure -> reportError());
         return history;
     }
     void reportError() {
@@ -103,8 +148,10 @@ public final class Assistant extends Application {
 
     void clear(boolean all, Runnable done) {
         generation++;
+        if (monitor != null) monitor.cancelSession();
+        if (all) stopService(new Intent(this, ProtectionService.class));
         sound.stop();
-        if (all) prefs.edit().clear().apply();
+        if (all) prefs.edit().clear().putBoolean("companion", true).apply();
         prefs.edit().remove("count").remove("date").apply();
         worker.post(() -> {
             try {
@@ -131,19 +178,18 @@ public final class Assistant extends Application {
         changed();
     }
 
-    String normalize(String raw, PhoneAccountHandle handle) {
+    String normalize(String raw) {
         if (raw == null || !raw.matches("[+0-9 ()\\-./]+")) return null;
-        TelephonyManager tm = getSystemService(TelephonyManager.class);
-        if (handle != null && simEnabled()) {
-            try {
-                TelephonyManager sim = tm.createForPhoneAccountHandle(handle);
-                if (sim != null) tm = sim;
-            } catch (RuntimeException ignored) { /* use default SIM region */ }
+        try {
+            TelephonyManager tm = getSystemService(TelephonyManager.class);
+            String region = tm.getSimCountryIso();
+            if (region == null || region.isEmpty()) region = tm.getNetworkCountryIso();
+            if (region == null || region.isEmpty()) region = Locale.getDefault().getCountry();
+            return PhoneNumberUtils.formatNumberToE164(raw, region.toUpperCase(Locale.ROOT));
+        } catch (RuntimeException missingMetadata) {
+            // Without regional metadata, only trust an already international number.
+            return raw.matches("\\+[1-9][0-9]{6,14}") ? raw : null;
         }
-        String region = tm.getSimCountryIso();
-        if (region == null || region.isEmpty()) region = tm.getNetworkCountryIso();
-        if (region == null || region.isEmpty()) region = Locale.getDefault().getCountry();
-        return PhoneNumberUtils.formatNumberToE164(raw, region.toUpperCase(Locale.ROOT));
     }
 
     private boolean saved(String number) {
@@ -159,7 +205,7 @@ public final class Assistant extends Application {
     }
     String token(String number) throws Exception {
         Mac m = Mac.getInstance("HmacSHA256");
-        m.init(AndroidCallHistory.deviceKey());
+        m.init(callerKey());
         return Base64.encodeToString(m.doFinal(number.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
     }
     boolean contains(String list, String key) {
@@ -170,7 +216,7 @@ public final class Assistant extends Application {
         int epoch = generation;
         worker.post(() -> {
             try {
-                String number = normalize(raw, null);
+                String number = normalize(raw);
                 if (number == null) { ui.post(() -> toast("Use a valid number with its country code")); return; }
                 String key = token(number);
                 ui.post(() -> {
@@ -193,29 +239,23 @@ public final class Assistant extends Application {
         android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show();
     }
 
-    // Only this worker reads contacts, queries the OS block list or accesses the keystore.
-    void evaluate(long id, Call.Details d, java.util.function.Consumer<RepeatCalls.Alert> answer) {
-        if (!enabled() || !dialer() || d.getHandlePresentation() != TelecomManager.PRESENTATION_ALLOWED
-                || d.getHandle() == null || !"tel".equals(d.getHandle().getScheme())
-                || d.getCallDirection() != Call.Details.DIRECTION_INCOMING) return;
+    // The screening role does not grant system block-list or call-log access.
+    void evaluate(long id, String raw, java.util.function.Consumer<RepeatCalls.Alert> answer) {
         Policy rules = policy();
         int time = minute();
         int epoch = generation;
         worker.post(() -> {
             try {
-                String number = normalize(d.getHandle().getSchemeSpecificPart(), d.getAccountHandle());
+                String number = normalize(raw);
                 if (number == null) return;
                 String key = token(number);
                 boolean vip = contains("vip", key);
-                boolean blocked = contains("block", key)
-                        || (Build.VERSION.SDK_INT >= 30 && d.getCallerNumberVerificationStatus()
-                            == Connection.VERIFICATION_STATUS_FAILED)
-                        || BlockedNumberContract.isBlocked(this, number);
+                boolean blocked = contains("block", key);
                 boolean known = !rules.unsaved && !vip && saved(number);
                 if (!rules.admits(time, vip, known, blocked)) return;
                 RepeatCalls.Alert result = history().ringing(id, number, rules, vip);
                 if (result != RepeatCalls.Alert.NONE) ui.post(() -> {
-                    if (epoch == generation && enabled() && dialer()) answer.accept(result);
+                    if (epoch == generation && enabled() && accessReady()) answer.accept(result);
                 });
             } catch (Exception e) { reportError(); }
         });

@@ -1,47 +1,51 @@
-# Android test build
+# Test the Android companion
 
-**Use a spare Android 10+ phone with a second phone for ordinary test calls.** This prototype takes over the default Phone role, including calls when protection is off. Keep your usual phone available. Do not rely on this build for urgent calls. Never use emergency numbers for testing.
+Use the [v0.4 test APK](testing/CallAssistant-0.4-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
 
-## Build and setup
+**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Earlier APKs in this repository still use the old dialer design.
 
-Use JDK 17 and Android SDK 35. Open this repository in Android Studio or run `./gradlew :app:assembleDebug`. The generated debug APK is under `app/build/outputs/apk/debug/`. The [backend tests](backend/README.md) run independently. Run `./gradlew :app:testDebugUnitTest` for the Robolectric screens.
+## First launch
 
-## First launch in version 0.3
+1. Tap **Review all permissions**. Grant phone state and notifications when prompted. Allow Contacts to include saved callers. Without Contacts access Android may skip those calls, even for a VIP. You can choose **Required permissions only** instead.
+2. On **Background access**, review the app's battery settings. If Android shows Restricted, open Battery and allow background activity. Some devices call this Unrestricted or offer a separate auto-start setting. Allowing extra battery use may shorten battery life. Return to the app and select **Continue with current settings**.
+3. Set media volume to a comfortable level. Check your headphones or Bluetooth route. Turn off Do Not Disturb for this test. Play the sound and confirm only if audible.
+4. Select Call Assistant as **Caller ID & spam**. Android allows one screening app at a time. This can replace another spam filter. Your usual Phone app still makes, shows and answers calls. Call Assistant lets screened calls through.
+5. Enable **Protection**. Confirm the notification appears and **Background** shows **Monitor running**. Choose **Always on**, leave the thresholds at 3 and 5, and put the phone in silent mode. If silent mode also turns on Do Not Disturb, extra audio may be unavailable.
 
-[Preview the opening screen](testing/first-launch.png)
+[First screen](testing/first-launch.png) · [Background controls](testing/background.png)
 
-1. Open Call Assistant. The loading screen checks local data and permissions before showing any dashboard controls. Tap **Review all permissions** to include optional SIM and contact checks or **Required permissions only** to skip both. Android shows only missing runtime permissions. Allow phone calls and incoming call notifications. Android 13 and newer can show a notification permission prompt.
-2. On Android 14 and newer, review full-screen access if needed or choose **Use notifications only**. If you skip it, you may need to tap a notification to answer.
-3. Check headphones and media volume. Tap **Play test sound** and confirm only if you heard it. This test does not confirm live call delivery.
-4. Read the Phone role notice. To proceed on the test device, tap **Choose default Phone app** and select Call Assistant in Android. Cancel or exit to leave the current default unchanged. The dashboard stays closed until required access and the sound check are complete.
-5. Turn protection on from the dashboard. Set the phone to silent and keep Do Not Disturb off for the baseline test. If silent mode also activates Do Not Disturb on your phone, Android may suppress the extra alert.
-6. Restore your original dialer after testing using **Privacy & data → Change default Phone app** or Android Settings → Apps → Default apps → Phone app. Turning off protection alone leaves Call Assistant in charge of ordinary calls.
+## Check background operation
 
-Completed steps are skipped on later launches. Missing required access returns you to the relevant check. In **Privacy & data**, use Android app settings and the optional switches to change your choices. Emergency call handling and carrier features have not been validated.
+1. Open **Background → Start 10-second check**, then press Home within ten seconds. Keep the screen awake for this first check. The selected sound should start after the countdown and play for up to ten seconds. Open Background to read the result. A playback start cannot confirm what you heard. This check leaves repeat counts untouched.
+2. With the screen locked, make five ordinary calls from one visible number within 15 minutes. Use a number outside the VIP and spam lists. Let each call return to idle before redialing. Allow calls 3, 4 and 5 to ring beyond ten seconds if your carrier permits. The first two should produce no additional sound. Calls 3 and 4 should sound for up to ten seconds. Call 5 should continue while ringing. Answer it in your usual Phone app. The next call should start a new count.
+3. Repeat after swiping the dashboard out of Recents, after a long idle period on battery and after rebooting and unlocking. Verify the notification and **Monitor running** each time. After reboot, counts start fresh. If monitoring stops, open **Background → Start protection** and check your battery settings. Force stop prevents monitoring.
+4. Use **Silence** on the notification during a live alert. The Phone app should keep showing the call. **Turn off** should end monitoring and clear repeat history. Reboot with protection off and verify it stays off. To restore a previous spam filter, open **Privacy & data → Manage default apps** and change the caller ID app.
 
-## Sound selection
+## Other checks on your phone
 
-Open **Alert sound** on the home screen. Check your media volume and headphones before previewing. Tap **Play** beside any of the 12 built-in sounds, or tap **Choose audio file** and pick a local audio document. Confirm playback. Select **Use sound** if the preview is clear. **Stop** closes the preview without saving. The test button works before enabling protection.
-
-The imported clip starts at the beginning of the file. The app keeps up to 10 seconds as private mono audio on the phone (up to 320,000 bytes), without retaining access to the original. It repeats shorter clips. Selecting a built-in tone, replacing the clip or resetting all data removes the previous custom audio. Clearing repeat-call history leaves the selected sound in place.
-
-## Hardware checks still required
-
-| Scenario | Expected observation |
+| Scenario | Expected behavior |
 | --- | --- |
-| First launch, denial and re-entry | Reject required permissions, return from Android settings, skip optional checks, cancel the default Phone choice and retry. No dashboard until all required checks pass. Verify reopening skips completed steps. |
-| Built-in and imported sounds | Check each preview, stop, select, reopen, change volume and play again. Try MP3, AAC and 16-bit WAV. Actual codec support varies by device |
-| Short and long audio | A two-second clip loops, a long song plays its opening ten seconds. Full alerts repeat the selected clip. Check playback after moving the original |
-| Cancel, silence or unreadable file | Cancelling or failing import keeps the previous choice. Stop, decline and answer should release audio immediately |
-| Five unanswered calls within 15 minutes | No extra alert on 1–2, ten seconds on 3–4, continued sound on 5 until silenced or the call ends |
-| Answer, decline, disconnect or silence during an alert | Sound stops immediately. Answer and decline clear the caller count |
-| Sleep schedule through midnight | Only the selected hours qualify. With midnight protection enabled, only still-valid misses carry over. Daily total resets |
-| Study or Meeting | Study admits only VIPs. Meeting adds two to both ordinary thresholds |
-| VIP and spam lists | VIP rings on first eligible call. Moving the number to exclusions prevents extra sound |
-| Denied contacts permission with unsaved disabled | Only VIPs qualify |
-| Calls alternating between two SIMs | Same normalized caller shares a single count. Check SIM selection for outgoing calls |
-| Normal, vibrate, media muted, Do Not Disturb | No extra sound. Device volume and mode remain unchanged |
-| Lock screen, Bluetooth, headphones, battery saver, app restart | Verify notification visibility, route, audibility, counters, stop controls and disconnect cleanup |
-| Dialing and incoming calls | Check answer, decline, end, mute, keypad, hold where supported, return from notification, call waiting, and phone role changes |
+| Answer or decline | Audio stops. An observed answer resets the count. Android can report a decline as unanswered. |
+| A second caller or withheld number | Separate counts by number. No extra alert for a hidden caller. Check call waiting and dual SIM separately because phone state is shared. |
+| A saved contact | Test with and without Contacts access. If you disable unsaved numbers, also check **Privacy & data → Contact checks**. |
+| Sleep, Study and Meeting | Sleep uses your schedule. Study allows VIPs only. Meeting adds two to ordinary thresholds. A VIP gets a full alert on the first eligible call. |
+| Local spam exclusion | No extra alert. The usual Phone app still receives the call. |
+| Normal, vibrate, media muted or Do Not Disturb | No extra live sound. System volume and mode remain unchanged. |
+| Sound selection | Preview the 12 built-in sounds and a local MP3, AAC or WAV file. Confirm **Use sound**. Short clips loop. The phone stores up to ten seconds privately. Check after moving the original. |
+| Nightly cleanup | Daily totals reset at midnight. Midnight protection keeps only the unexpired part of the 15-minute window. Switch it off for a strict reset. |
+| Lost permissions | Revoke phone state, notifications or the screening role. Verify the app prompts to restore access before resuming. |
 
-The app supports basic ordinary voice calling. Carrier services, conference and video features, missed-call notifications and emergency-call handoff have not been certified. The Android system and carrier may suppress, reroute or classify calls differently. Verify every intended device before relying on the feature.
+## Build and automated checks
+
+Use JDK 17 and Android SDK 35. Open the repository in Android Studio or run the following commands from the repository root.
+
+```sh
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+```
+
+The local APK is under `app/build/outputs/apk/debug/`. Local debug keys may differ from the download. The [Java engine tests](backend/README.md) run independently.
+
+Robolectric tests simulate phone state, Telecom callbacks, foreground notifications, lifecycle and playback. They use a test key in place of device Android Keystore. A simulated screen-off state cannot establish real Doze behavior, caller delivery or audible output. Android or a device vendor may stop a service or restrict audio. Record the phone model, Android version, battery setting, media route and observed behavior when reporting issues. Omit phone numbers and contact names.
+
+The app declares a special-use foreground service for Android 14 and later. Distribution through Google Play would require a foreground service declaration and review.

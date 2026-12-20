@@ -30,13 +30,13 @@ public final class AndroidCallHistory implements AutoCloseable {
     private final Handler timer;
     private final Runnable sweep;
 
-    public AndroidCallHistory(Context context, boolean bridge, Consumer<IOException> onCleanupFailure)
+    public AndroidCallHistory(Context context, SecretKey key, boolean bridge, Consumer<IOException> onCleanupFailure)
             throws IOException, GeneralSecurityException, Settings.SettingNotFoundException {
         owner = Looper.myLooper();
         if (owner == null || owner == Looper.getMainLooper()) throw new IllegalStateException("Worker required");
         app = context.getApplicationContext();
         int boot = Settings.Global.getInt(app.getContentResolver(), Settings.Global.BOOT_COUNT);
-        calls = new DailyCalls(app.getNoBackupFilesDir().toPath(), deviceKey(), boot,
+        calls = new DailyCalls(app.getNoBackupFilesDir().toPath(), key, boot,
                 LocalDate.now(), SystemClock.elapsedRealtime(), RepeatCalls.WINDOW_MS, bridge);
         timer = new Handler(owner);
         sweep = () -> {
