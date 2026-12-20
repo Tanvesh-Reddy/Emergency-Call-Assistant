@@ -1,18 +1,20 @@
 # Test the Android companion
 
-Use the [v0.4 test APK](testing/CallAssistant-0.4-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
+Use the [v0.5 test APK](testing/CallAssistant-0.5-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
 
-**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Earlier APKs in this repository still use the old dialer design.
+**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Versions up to v0.3 used the old dialer design. Upgrading from v0.4 preserves completed steps.
 
 ## First launch
 
-1. Tap **Review all permissions**. Grant phone state and notifications when prompted. Allow Contacts to include saved callers. Without Contacts access Android may skip those calls, even for a VIP. You can choose **Required permissions only** instead.
-2. On **Background access**, review the app's battery settings. If Android shows Restricted, open Battery and allow background activity. Some devices call this Unrestricted or offer a separate auto-start setting. Allowing extra battery use may shorten battery life. Return to the app and select **Continue with current settings**.
-3. Set media volume to a comfortable level. Check your headphones or Bluetooth route. Turn off Do Not Disturb for this test. Play the sound and confirm only if audible.
-4. Select Call Assistant as **Caller ID & spam**. Android allows one screening app at a time. This can replace another spam filter. Your usual Phone app still makes, shows and answers calls. Call Assistant lets screened calls through.
+1. Open the app. Android shows the missing permission prompts automatically. Allow phone state and, on Android 13+, notifications. Contacts is optional. Android may skip saved callers without it, even VIPs. Required grants advance you to the next step automatically.
+2. Under **Background access**, tap **Next** to use the current settings. If restricted, tap **Review app battery settings**, choose Battery and allow background activity. Allowing extra battery use may shorten battery life. Return to the app. It advances when Android reports that the restriction was lifted or battery optimization was disabled. If your device does not report the change, tap **Next**.
+3. Set media volume to a comfortable level. Check your headphones or Bluetooth route and turn off Do Not Disturb for this test. Tap **Play test sound** and confirm only if audible.
+4. Android opens the **Caller ID & spam** chooser after confirmation. Selecting Call Assistant opens the dashboard. This may replace a spam filter. Your regular Phone app still handles calls. If you cancel, tap **Choose again** when ready.
 5. Enable **Protection**. Confirm the notification appears and **Background** shows **Monitor running**. Choose **Always on**, leave the thresholds at 3 and 5, and put the phone in silent mode. If silent mode also turns on Do Not Disturb, extra audio may be unavailable.
 
-[First screen](testing/first-launch.png) · [Background controls](testing/background.png)
+Use **Back** to revisit a step. **Next** continues through completed steps without asking for access again. If you deny required access, use **Try again** or open app settings if Android suppresses the prompt. The app checks the result on return. To review setup after finishing, go to **Privacy & data → Review permissions**. For a fresh-install test, use a spare phone without a previous version installed.
+
+[First screen](testing/first-launch.png) · [Back and Next](testing/setup-navigation.png) · [Background controls](testing/background.png)
 
 ## Check background operation
 

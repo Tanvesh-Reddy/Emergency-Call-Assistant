@@ -29,10 +29,11 @@ public final class Main extends Screen {
         p = app.prefs;
         if (state != null) page = state.getInt("page");
         launch = new LaunchFlow(this);
-        launch.start();
+        launch.start(state);
     }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("page", page);
+        launch.save(state);
         super.onSaveInstanceState(state);
     }
     @Override protected void onStart() {
@@ -61,9 +62,12 @@ public final class Main extends Screen {
         super.onPause();
     }
     @Override public void onBackPressed() {
+        if (entering && launch.back()) return;
         if (entering || page == 0) super.onBackPressed();
         else go(0);
     }
+
+    boolean canPrompt() { return visible && !isFinishing() && !isDestroyed(); }
 
     void go(int next) {
         previewGeneration++;
@@ -352,7 +356,7 @@ public final class Main extends Screen {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        if (request == LaunchFlow.ACCESS) launch.permissionsReturned();
+        if (request == LaunchFlow.ACCESS) launch.permissionsReturned(permissions);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -437,7 +441,8 @@ public final class Main extends Screen {
                 })
                 .setPositiveButton("Yes · stop", (a,b) -> {
                     p.edit().putBoolean("heard", true).apply();
-                    draw();
+                    if (entering) launch.soundConfirmed();
+                    else draw();
                 })
                 .create();
         testing.setOnDismissListener(v -> { app.sound.stop(-1); testing = null; });
@@ -496,6 +501,8 @@ public final class Main extends Screen {
     }
 
     void privacy() {
+        button(root, "Review permissions", GREEN, launch::review);
+        gap(root, 14);
         LinearLayout box = card(PINE);
         text(box, "Caller ID & spam", 19, WHITE, true);
         gap(box, 9);

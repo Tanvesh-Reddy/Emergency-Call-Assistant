@@ -114,14 +114,14 @@ public class ScreenTest {
         Main a = launch();
         assertNotNull(find(a.root, "Keep your Phone app"));
         assertNull(find(a.root, "Ring rules"));
-        find(a.root, "Review all permissions").performClick();
         org.robolectric.shadows.ShadowActivity.PermissionsRequest prompt =
                 Shadows.shadowOf(a).getLastRequestedPermission();
         assertArrayEquals(new String[]{PHONE, NOTIFY, CONTACTS}, prompt.requestedPermissions);
+        assertEquals(LaunchFlow.ACCESS, Shadows.shadowOf(a).getNextStartedActivityForResult().requestCode);
         Shadows.shadowOf(app).grantPermissions(PHONE, NOTIFY);
         a.onRequestPermissionsResult(LaunchFlow.ACCESS, prompt.requestedPermissions, new int[]{0,0,-1});
         assertNotNull(find(a.root, "Background access"));
-        find(a.root, "Continue with current settings").performClick();
+        find(a.root, "Next").performClick();
         assertNull(find(a.root, "Ring rules"));
         assertNotNull(find(a.root, "Check the alert sound"));
         find(a.root, "Play test sound").performClick();
@@ -132,7 +132,11 @@ public class ScreenTest {
         assertFalse(app.screening());
         assertNull(find(a.root, "Protection off"));
         assertNotNull(find(a.root, "Caller ID & spam"));
+        assertEquals(LaunchFlow.ROLE, Shadows.shadowOf(a).getNextStartedActivityForResult().requestCode);
         a.onActivityResult(LaunchFlow.ROLE, android.app.Activity.RESULT_CANCELED, null);
+        a.draw();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertNull(Shadows.shadowOf(a).getNextStartedActivityForResult());
         assertNotNull(find(a.root, "Choose again"));
         assertNull(find(a.root, "Emergency contacts"));
         holdRole(app);
@@ -148,7 +152,8 @@ public class ScreenTest {
         Assistant app = device();
         Shadows.shadowOf(app).denyPermissions(PHONE, CONTACTS, NOTIFY);
         Main a = launch();
-        find(a.root, "Required permissions only").performClick();
+        a.onRequestPermissionsResult(LaunchFlow.ACCESS, new String[]{PHONE,NOTIFY,CONTACTS}, new int[]{-1,-1,-1});
+        find(a.root, "Try again").performClick();
         org.robolectric.shadows.ShadowActivity.PermissionsRequest prompt =
                 Shadows.shadowOf(a).getLastRequestedPermission();
         assertArrayEquals(new String[]{PHONE, NOTIFY}, prompt.requestedPermissions);
@@ -273,5 +278,88 @@ public class ScreenTest {
         assertTrue(app.sound.playing());
         app.sound.stop(12);
         assertFalse(app.sound.playing());
+    }
+
+    @Test @Config(sdk={29,33,34,35})
+    public void firstLaunchRequestsOnlyApplicablePermissionsOnce() {
+        Assistant app = device();
+        Shadows.shadowOf(app).denyPermissions(PHONE, NOTIFY, CONTACTS);
+        Main a = launch();
+        String[] expected = android.os.Build.VERSION.SDK_INT >= 33
+                ? new String[]{PHONE,NOTIFY,CONTACTS} : new String[]{PHONE,CONTACTS};
+        assertArrayEquals(expected, Shadows.shadowOf(a).getLastRequestedPermission().requestedPermissions);
+        a.onRequestPermissionsResult(LaunchFlow.ACCESS, new String[0], new int[0]);
+        assertNotNull(find(a.root,"Try again"));
+        Main resumed = launch();
+        assertNull(Shadows.shadowOf(resumed).getLastRequestedPermission());
+        assertNull(find(resumed.root,"Ring rules"));
+        Shadows.shadowOf(app).grantPermissions(PHONE,NOTIFY);
+        resumed.draw();
+        assertNotNull(find(resumed.root,"Background access"));
+    }
+
+    @Test public void partialDenialOnlyRetriesMissingRequiredAccess() {
+        Assistant app = device();
+        Shadows.shadowOf(app).denyPermissions(PHONE, NOTIFY, CONTACTS);
+        Main a = launch();
+        Shadows.shadowOf(app).grantPermissions(PHONE);
+        a.onRequestPermissionsResult(LaunchFlow.ACCESS, new String[]{PHONE,NOTIFY,CONTACTS}, new int[]{0,-1,-1});
+        assertNull(find(a.root,"Next"));
+        find(a.root,"Try again").performClick();
+        assertArrayEquals(new String[]{NOTIFY}, Shadows.shadowOf(a).getLastRequestedPermission().requestedPermissions);
+        Shadows.shadowOf(app).grantPermissions(NOTIFY);
+        a.onRequestPermissionsResult(LaunchFlow.ACCESS, new String[]{NOTIFY}, new int[]{0});
+        assertNotNull(find(a.root,"Background access"));
+        find(a.root,"Back").performClick();
+        find(a.root,"Allow contacts").performClick();
+        assertArrayEquals(new String[]{CONTACTS}, Shadows.shadowOf(a).getLastRequestedPermission().requestedPermissions);
+        Shadows.shadowOf(app).grantPermissions(CONTACTS);
+        a.onRequestPermissionsResult(LaunchFlow.ACCESS, new String[]{CONTACTS}, new int[]{0});
+        assertTrue(app.contactsEnabled());
+        assertNotNull(find(a.root,"Background access"));
+    }
+
+    @Test public void backAndNextKeepProgressWithoutRepeatingQuestions() {
+        Main a = returningUser();
+        a.go(3);
+        find(a.root,"Review permissions").performClick();
+        assertNotNull(find(a.root,"1 of 4"));
+        find(a.root,"Next").performClick();
+        assertNotNull(find(a.root,"2 of 4"));
+        find(a.root,"Next").performClick();
+        assertNotNull(find(a.root,"3 of 4"));
+        a.onBackPressed();
+        assertNotNull(find(a.root,"2 of 4"));
+        find(a.root,"Back").performClick();
+        assertNotNull(find(a.root,"1 of 4"));
+        for (int i=0;i<3;i++) find(a.root,"Next").performClick();
+        assertNotNull(find(a.root,"4 of 4"));
+        find(a.root,"Back").performClick();
+        find(a.root,"Next").performClick();
+        find(a.root,"Finish").performClick();
+        assertNotNull(find(a.root,"Ring rules"));
+        assertNull(Shadows.shadowOf(a).getLastRequestedPermission());
+        assertNull(Shadows.shadowOf(a).getNextStartedActivityForResult());
+        assertFalse(a.app.sound.playing());
+    }
+
+    @Test public void automaticBatteryAdvanceRequiresAChange() {
+        Assistant app = device();
+        Shadows.shadowOf(app).grantPermissions(PHONE,NOTIFY);
+        app.prefs.edit().putBoolean("companionAccess",true).apply();
+        Main a = launch();
+        find(a.root,"Review app battery settings").performClick();
+        a.onPause();
+        a.onResume();
+        assertNotNull(find(a.root,"Background access"));
+        find(a.root,"Review app battery settings").performClick();
+        a.onPause();
+        Shadows.shadowOf(app.getSystemService(android.os.PowerManager.class))
+                .setIgnoringBatteryOptimizations(app.getPackageName(),true);
+        a.onResume();
+        assertNotNull(find(a.root,"Check the alert sound"));
+        assertTrue(app.prefs.getBoolean("powerReview",false));
+        find(a.root,"Back").performClick();
+        assertNotNull(find(a.root,"Background access"));
     }
 }
