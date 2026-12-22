@@ -15,7 +15,7 @@ public final class Screening extends CallScreeningService {
         Assistant app = (Assistant) getApplication();
         if (!app.enabled()) return;
         if (app.monitor == null) {
-            app.note("Protection monitor was stopped. Open Background to restart.");
+            app.note(R.string.missing_monitor);
             return;
         }
         Uri handle = details.getHandle();

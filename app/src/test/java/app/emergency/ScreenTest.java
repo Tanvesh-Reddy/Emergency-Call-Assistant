@@ -386,13 +386,13 @@ public class ScreenTest {
         a.draw();
         assertNotNull(find(a.root,"You reported no sound. Check your audio output and repeat the background test."));
         find(a.root,"Explain the latest decision").performClick();
-        a.app.note("Waiting for more calls.");
-        assertNotNull(find(a.root,"Waiting for more calls."));
+        a.app.note(R.string.waiting);
+        assertNotNull(find(a.root,a.getString(R.string.waiting)));
         find(a.root,"Explain the latest decision").performClick();
-        assertNull(find(a.root,"Waiting for more calls."));
+        assertNull(find(a.root,a.getString(R.string.waiting)));
         assertTrue(a.app.lastDecision().contains("No recent"));
-        assertEquals("Bluetooth audio",Bedtime.outputName(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP));
-        assertEquals("Headphones",Bedtime.outputName(android.media.AudioDeviceInfo.TYPE_USB_HEADSET));
+        assertEquals(R.string.bluetooth,Bedtime.outputLabel(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP));
+        assertEquals(R.string.headphones,Bedtime.outputLabel(android.media.AudioDeviceInfo.TYPE_USB_HEADSET));
     }
 
     @Test @Config(qualifiers="night")

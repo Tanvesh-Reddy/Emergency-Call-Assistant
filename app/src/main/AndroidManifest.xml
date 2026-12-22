@@ -6,7 +6,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-    <application android:name="app.emergency.Assistant" android:label="Emergency Call Assistant"
+    <application android:name="app.emergency.Assistant" android:label="@string/app_title"
+        android:localeConfig="@xml/locales_config"
         android:icon="@drawable/shield" android:allowBackup="false" android:fullBackupContent="false"
         android:usesCleartextTraffic="false" android:theme="@style/AssistantTheme">
         <activity android:name="app.emergency.Main" android:exported="true" android:launchMode="singleTop">

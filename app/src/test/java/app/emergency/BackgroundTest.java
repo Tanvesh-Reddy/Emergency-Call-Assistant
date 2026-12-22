@@ -177,7 +177,7 @@ public class BackgroundTest {
         window.pause().stop();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
         assertTrue(app.sound.playing());
-        assertTrue(app.prefs.getString("probe","").contains("background"));
+        assertTrue(app.probeMessage().contains("background"));
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
         assertFalse(app.sound.playing());
         assertEquals(0,app.today());
@@ -190,7 +190,7 @@ public class BackgroundTest {
         monitor.scheduleProbe();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
         assertFalse(app.sound.playing());
-        assertTrue(app.prefs.getString("probe","").contains("visible"));
+        assertTrue(app.probeMessage().contains("visible"));
         window.pause().stop().destroy();
     }
 
@@ -287,7 +287,7 @@ public class BackgroundTest {
         assertFalse(app.sound.playing());
         assertFalse(app.enabled());
         assertTrue(shadowOf(monitor).isStoppedBySelf());
-        assertTrue(app.prefs.getString("probe","").contains("Access changed"));
+        assertTrue(app.probeMessage().contains("Access changed"));
     }
 
     @Test public void revokingPhoneAccessStopsLiveAlertAndPreventsRestart() throws Exception {

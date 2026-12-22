@@ -9,7 +9,7 @@
             android:layout_height="wrap_content" android:textColor="#FFFFFF"
             android:textSize="15sp" android:textStyle="bold" android:text="@string/app_name"/>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="#A2EACB" android:textSize="13sp" android:text="@string/widget_manage"/>
+            android:textColor="#A2EACB" android:textSize="13sp" android:id="@+id/widget_manage" android:text="@string/widget_manage"/>
     </LinearLayout>
     <ImageView android:id="@+id/widget_check" android:src="@drawable/shield" android:padding="4dp"
         android:contentDescription="@string/bedtime" android:layout_width="48dp" android:layout_height="48dp"/>

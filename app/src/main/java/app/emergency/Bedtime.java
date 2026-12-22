@@ -20,39 +20,40 @@ final class Bedtime {
         app = screen.app;
     }
 
-    static String outputName(int type) {
+    static int outputLabel(int type) {
         switch (type) {
             case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
             case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
             case AudioDeviceInfo.TYPE_BLE_HEADSET:
             case AudioDeviceInfo.TYPE_BLE_SPEAKER:
             case AudioDeviceInfo.TYPE_BLE_BROADCAST:
-            case AudioDeviceInfo.TYPE_HEARING_AID: return "Bluetooth audio";
+            case AudioDeviceInfo.TYPE_HEARING_AID: return R.string.bluetooth;
             case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
             case AudioDeviceInfo.TYPE_WIRED_HEADSET:
-            case AudioDeviceInfo.TYPE_USB_HEADSET: return "Headphones";
+            case AudioDeviceInfo.TYPE_USB_HEADSET: return R.string.headphones;
             case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:
-            case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE: return "Phone speaker";
-            default: return "Other audio device";
+            case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE: return R.string.speaker;
+            default: return R.string.other_device;
         }
     }
 
-    private static String route(AudioManager audio) {
+    private String route(AudioManager audio) {
         try {
             if (Build.VERSION.SDK_INT >= 33) {
                 java.util.List<AudioDeviceInfo> routes = audio.getAudioDevicesForAttributes(
                         new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-                if (!routes.isEmpty()) return outputName(routes.get(0).getType());
+                if (!routes.isEmpty()) return screen.getString(outputLabel(routes.get(0).getType()));
             }
         } catch (RuntimeException unavailable) { /* Some devices do not report the selected route. */ }
         try {
             for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-                String name = outputName(device.getType());
-                if (name.equals("Bluetooth audio") || name.equals("Headphones")) return name + " connected";
+                int name = outputLabel(device.getType());
+                if (name == R.string.bluetooth || name == R.string.headphones)
+                    return screen.getString(R.string.connected,screen.getString(name));
             }
         } catch (RuntimeException unavailable) { /* No additional permissions required. */ }
-        return "Output unconfirmed";
+        return screen.getString(R.string.output_unknown);
     }
 
     private void item(LinearLayout box, String name, String detail, boolean ok, Runnable open) {
@@ -77,23 +78,23 @@ final class Bedtime {
         boolean scheduled = app.scheduled(policy,LocalDateTime.now());
         String issue = app.protectionIssue();
         String output = route(audio);
-        boolean speaker = output.equals("Phone speaker");
+        boolean speaker = output.equals(screen.getString(R.string.speaker));
         boolean unheard = !app.prefs.getBoolean("probeHeard",true);
         boolean contacts = app.allowed(Manifest.permission.READ_CONTACTS)
                 && (policy.unsaved || app.contactsEnabled() || policy.mode == Policy.Mode.STUDY);
         String summary = !live ? screen.getString(R.string.monitor_off) : issue != null ? screen.getString(R.string.check) :
-                !scheduled ? "Outside Sleep hours" : !app.silent() ? screen.getString(R.string.standby) :
-                unheard || !speaker || app.restricted() || !contacts || app.muteCount() > 0 ? "Review before sleep" : "Checks passed";
+                !scheduled ? screen.getString(R.string.outside_sleep) : !app.silent() ? screen.getString(R.string.standby) :
+                unheard || !speaker || app.restricted() || !contacts || app.muteCount() > 0 ? screen.getString(R.string.before_sleep) : screen.getString(R.string.checks_passed);
         LinearLayout hero = screen.card(PINE);
         screen.text(hero,summary,25,WHITE,true);
         screen.gap(hero,8);
-        screen.text(hero,unheard ? "You reported no sound. Check your audio output and repeat the background test." :
-                "Check the output and listen for the test. Android can still limit alerts during a call.",15,MINT,false);
+        screen.text(hero,unheard ? screen.getString(R.string.repeat_test) :
+                screen.getString(R.string.listen_test),15,MINT,false);
         screen.gap(hero,14);
         screen.button(hero,screen.getString(R.string.background_sound),MINT,() -> screen.go(5));
 
         LinearLayout box = screen.card(WHITE);
-        item(box,screen.getString(R.string.protection),!live ? "Start monitoring in Background" : issue == null ? screen.getString(R.string.monitor_on) : issue,
+        item(box,screen.getString(R.string.protection),!live ? screen.getString(R.string.enable_monitor) : issue == null ? screen.getString(R.string.monitor_on) : issue,
                 live && issue == null, () -> screen.go(app.prefs.getBoolean("fault",false) ? 3 :
                         policy.mode == Policy.Mode.STUDY && app.entries("vip").isEmpty() ? 2 : 5));
         screen.divider(box);
@@ -102,31 +103,31 @@ final class Bedtime {
         String audioIssue = app.soundIssue();
         int volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
         int maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        item(box,screen.getString(R.string.settings),audioIssue != null ? audioIssue : (app.silent() ? "Silent" : "Set phone to silent")
-                        + "  ·  Media " + volume + " / " + maximum,
+        item(box,screen.getString(R.string.settings),audioIssue != null ? audioIssue : (app.silent() ? screen.getString(R.string.silent) : screen.getString(R.string.set_silent))
+                        + "  ·  " + screen.getString(R.string.media) + " " + volume + " / " + maximum,
                 audioIssue == null && app.silent(), this::soundSettings);
         screen.divider(box);
-        item(box,screen.getString(R.string.audio),output + (speaker ? "" : " · Check before sleeping"),speaker,this::soundSettings);
+        item(box,screen.getString(R.string.audio),output + (speaker ? "" : " · " + screen.getString(R.string.check_route)),speaker,this::soundSettings);
         screen.divider(box);
-        item(box,screen.getString(R.string.saved_callers),contacts ? "Contacts access allowed" : "Some saved calls may be skipped",contacts,
+        item(box,screen.getString(R.string.saved_callers),contacts ? screen.getString(R.string.contacts_ok) : screen.getString(R.string.skip_contacts),contacts,
                 () -> screen.go(3));
         screen.divider(box);
         item(box,screen.getString(R.string.battery),app.batteryStatus(),!app.restricted(),() -> screen.go(5));
         if (app.muteCount() > 0) {
             screen.divider(box);
-            item(box,screen.getString(R.string.mutes),"Review muted callers",false,() -> screen.go(2));
+            item(box,screen.getString(R.string.mutes),screen.getString(R.string.review_mute),false,() -> screen.go(2));
         }
         screen.button(screen.root,screen.getString(R.string.check_again),GREEN,screen::draw);
         screen.gap(screen.root,16);
         screen.section(screen.getString(R.string.diagnostic));
         box = screen.card(WHITE);
         screen.setting(box,"diagnostics",screen.getString(R.string.latest),
-                "Keep one reason in memory without caller details. Clears overnight, on stop or when switched off.", false);
+                screen.getString(R.string.diagnostic_hint), false);
         if (app.prefs.getBoolean("diagnostics",false)) {
             screen.gap(box,12);
             screen.text(box,app.lastDecision(),16,INK,true);
             screen.gap(box,8);
-            screen.text(box,"Calls Android skips cannot appear here.",14,MUTED,false);
+            screen.text(box,screen.getString(R.string.skipped_calls),14,MUTED,false);
         }
     }
     private void soundSettings() { screen.system(new Intent(Settings.ACTION_SOUND_SETTINGS)); }

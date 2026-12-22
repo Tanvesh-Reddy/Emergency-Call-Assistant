@@ -33,11 +33,33 @@ final class Sound {
             } catch (Exception e) {
                 reset();
                 app.prefs.edit().remove("tone").apply();
-                app.ui.post(() -> app.toast("Custom audio unavailable. Using Classic."));
+                app.ui.post(() -> app.toast(app.text(R.string.missing_sound)));
             }
             app.ui.post(app::changed);
         });
     }
+
+    // Tone identifiers remain stable across language changes and upgrades.
+    private static final int[] LABELS = {
+        R.string.tone_classic,
+        R.string.tone_dew,
+        R.string.tone_harbor,
+        R.string.tone_orbit,
+        R.string.tone_wood,
+        R.string.tone_rise,
+        R.string.tone_glass,
+        R.string.tone_pulse,
+        R.string.tone_lantern,
+        R.string.tone_summit,
+        R.string.tone_signal,
+        R.string.tone_bloom
+    };
+    String display(String id) {
+        for (Tones tone : Tones.values())
+            if (tone.label.equals(id)) return app.text(LABELS[tone.ordinal()]);
+        return app.text(R.string.my_sound);
+    }
+    String displayName() { return display(name()); }
 
     String name() { return label; }
 
@@ -51,7 +73,7 @@ final class Sound {
                 label = name;
                 app.ui.post(done);
             } catch (Exception e) {
-                app.ui.post(() -> app.toast("Could not save this sound. Previous choice kept."));
+                app.ui.post(() -> app.toast(app.text(R.string.save_failed)));
             }
         });
     }

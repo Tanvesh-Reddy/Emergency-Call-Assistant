@@ -83,7 +83,7 @@ abstract class Screen extends Activity {
         v.setTextSize(size);
         v.setTextColor(inkColor(color));
         if (bold) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        v.setIncludeFontPadding(false);
+        v.setIncludeFontPadding(true);
         v.setLineSpacing(dp(2), 1);
         box.addView(v);
         return v;

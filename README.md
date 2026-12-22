@@ -1,25 +1,35 @@
 # Emergency-Call-Assistant
 Have you ever experienced a situation in which your phone is silent while sleeping and your phone gets blowed by calls which were actually important and you couldn't attend them . This becomes really risky when the call is something important . In order to prevent the situation from coming I'm building this app
 
-## Android test build 0.6
+## Android test build 0.7
 
-[Get the Android 10+ test APK](testing/CallAssistant-0.6-test.apk) · [Test on a phone](TESTING.md) · [Rules and private storage](backend/README.md)
+[Get the Android 10+ test APK](testing/CallAssistant-0.7-test.apk) · [Test on a phone](TESTING.md) · [Rules and private storage](backend/README.md)
 
 **Keep your regular Phone app.** Call Assistant uses Android's separate **Caller ID & spam** role to notice incoming calls while the dashboard is closed. Your usual Phone app makes and answers calls. Android allows a single screening app, so choosing Call Assistant can replace a spam filter. Call Assistant allows calls through.
 
-**If you installed v0.3 or another dialer build**, restore your usual Phone app in Settings → Apps → Default apps → Phone app before updating. Launch v0.6 to review access and switch protection on again.
+**If you installed v0.3 or another dialer build**, restore your usual Phone app in Settings → Apps → Default apps → Phone app before updating. Launch v0.7 to review access and switch protection on again.
+
+### Choose your language
+
+Tap **Language** during setup or just below the protection card. Select **Phone language** to follow Android, or choose one of the seven languages below. The app uses English as its fallback. Language changes stay on the phone and leave your call rules and selected sound in place.
+
+English · తెలుగు (Telugu) · தமிழ் (Tamil) · हिन्दी (Hindi) · ಕನ್ನಡ (Kannada) · മലയാളം (Malayalam) · मराठी (Marathi)
+
+<img src="testing/dashboard-te.png" width="238" alt="Dashboard in Telugu"> <img src="testing/dashboard-ta.png" width="238" alt="Dark dashboard in Tamil"> <img src="testing/dashboard-hi.png" width="238" alt="Dashboard in Hindi">
+
+The translations are included in the APK. Android 13 and later also offer a per-app language setting. Android 10–12 remember the selection in the app. Android controls permission prompts and system settings, which may appear in the phone’s language.
 
 ### First launch
 
 Android opens the phone, notification and optional Contacts prompts automatically. Once required access is granted, setup moves on. Use **Back** or **Next** to revisit a step. After you confirm the sound, Android opens its caller ID chooser. Selecting Call Assistant takes you to the dashboard.
 
-Upgrading from v0.4 or v0.5 keeps your completed steps. Open **Privacy & data → Review permissions** to revisit the [four-step setup](testing/setup-navigation.png). A declined permission stays declined until you choose to retry.
+Upgrading from v0.4, v0.5 or v0.6 keeps your completed steps. Open **Privacy & data → Review permissions** to revisit the [four-step setup](testing/setup-navigation.png). A declined permission stays declined until you choose to retry.
 
 ### Before you sleep
 
 <img src="testing/dashboard.png" width="290" alt="Protection dashboard in light mode"> <img src="testing/bedtime.png" width="290" alt="Bedtime check in dark mode with an unconfirmed audio output">
 
-Open **Bedtime check** to review the monitor, schedule, volume, audio output, saved callers and battery restrictions. Tap a row to investigate. Android may only report connected devices, so listen for the test before relying on a route. The app follows your system theme. The app controls are in English.
+Open **Bedtime check** to review the monitor, schedule, volume, audio output, saved callers and battery restrictions. Tap a row to investigate. Android may only report connected devices, so listen for the test before relying on a route. The app follows your system theme.
 
 Turn on **Explain the latest decision** under **Why was it quiet?** to see one recent reason without a phone number or contact name. The reason stays in memory and disappears when you stop protection, disable explanations, clear history, restart the process or open it on a new day. Calls Android never sends to the app cannot be explained.
 
@@ -46,8 +56,8 @@ Preview 12 built-in sounds or import up to ten seconds of a local audio file. Au
 
 ### Build verification
 
-The signed test APK uses Android SDK platform 36, Build Tools 35 and ECJ. It has the same test certificate as v0.5. Local Gradle builds use their own debug keys.
+The signed test APK uses Android SDK platform 36, Build Tools 35 and ECJ. It has the same test certificate as v0.6. Local Gradle builds use their own debug keys.
 
-SHA-256 for v0.6 is `aa93a1e900b2c5a4687989f4f17dd4bea1b80152bd1588aa0c3f3a322d678441`.
+SHA-256 for v0.7 is `356701ae7627eecbc48648fa8e481e155dae3b25693033a48e7132bff409c3ca`.
 
-Four Java suites and 187 Robolectric test runs passed. Background and initial permission tests cover simulated Android 10, 13, 14, 15 and 16. Other UI tests cover simulated Android 14 through 16. Carrier delivery, audible output, widget behavior on real launchers and overnight reliability still need physical testing.
+Four Java suites and 196 Robolectric test runs passed. Background and initial permission tests cover simulated Android 10, 13, 14, 15 and 16. Language tests cover simulated Android 10, 13 and 16. Other UI tests cover simulated Android 14 through 16. Carrier delivery, audible output, widget behavior on real launchers and overnight reliability still need physical testing.

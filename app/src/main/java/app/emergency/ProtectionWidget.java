@@ -35,8 +35,10 @@ public final class ProtectionWidget extends AppWidgetProvider {
             int[] ids = manager.getAppWidgetIds(new ComponentName(app,ProtectionWidget.class));
             if (ids.length == 0) return;
             RemoteViews views = new RemoteViews(app.getPackageName(),R.layout.protection_widget);
-            views.setTextViewText(R.id.widget_status,app.getString(app.enabled() ?
+            views.setTextViewText(R.id.widget_status,app.text(app.enabled() ?
                     R.string.widget_on : R.string.widget_off));
+            views.setTextViewText(R.id.widget_manage,app.text(R.string.widget_manage));
+            views.setContentDescription(R.id.widget_check,app.text(R.string.bedtime));
             views.setOnClickPendingIntent(R.id.service_control,open(app,CONTROL));
             views.setOnClickPendingIntent(R.id.widget_check,open(app,CHECK));
             manager.updateAppWidget(ids,views);

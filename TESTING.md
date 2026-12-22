@@ -1,8 +1,8 @@
 # Test the Android companion
 
-Use the [v0.6 test APK](testing/CallAssistant-0.6-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
+Use the [v0.7 test APK](testing/CallAssistant-0.7-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
 
-**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Versions up to v0.3 used the old dialer design. Upgrading from v0.4 or v0.5 preserves completed steps.
+**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Versions up to v0.3 used the old dialer design. Upgrading from v0.4, v0.5 or v0.6 preserves completed steps.
 
 ## First launch
 
@@ -23,7 +23,15 @@ Use **Back** to revisit a step. **Next** continues through completed steps witho
 3. Repeat after swiping the dashboard out of Recents, after a long idle period on battery and after rebooting and unlocking. Verify the notification and **Monitor running** each time. After reboot, counts start fresh. If monitoring stops, open **Background → Start protection** and check your battery settings. Force stop prevents monitoring.
 4. Use **Silence** on the notification during a live alert. The Phone app should keep showing the call. **Turn off** should end monitoring and clear repeat history. Reboot with protection off and verify it stays off. To restore a previous spam filter, open **Privacy & data → Manage default apps** and change the caller ID app.
 
-## New in v0.6
+## Language checks for v0.7
+
+1. After the Android permission dialog closes, use **Language** during setup or on the dashboard. Pick Telugu, Tamil, Hindi, Kannada, Malayalam or Marathi. Look for the English word **Language** alongside the translated label to switch back.
+2. Close and reopen the app. Check that the language, protection switch, thresholds and selected tone stay as you left them. Compare a saved background test result before and after switching. Confirm your own contact nicknames have stayed as entered.
+3. Check notifications, widget text and the weekday picker. Try dark mode and a larger system font. Check for clipping or missing characters, especially for long labels. Android controls the language of its own dialogs.
+4. Choose **Phone language** to remove the override. On Android 13+, also change the app language through Android settings and reopen the app. Test with an unsupported phone language and no other supported language selected to check the English fallback.
+5. Have fluent speakers check the wording before release, particularly permission explanations, call filtering and warnings. Omit personal information from screenshots.
+
+## Protection and caller rules
 
 Start each independent test with **Privacy & data → Clear call history**. Restore Always on, the default thresholds and silent mode between scenarios. Use regular calls from known test phones.
 

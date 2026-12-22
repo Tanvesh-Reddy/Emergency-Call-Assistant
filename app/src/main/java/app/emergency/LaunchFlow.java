@@ -95,7 +95,7 @@ final class LaunchFlow {
         logo(brand, 36);
         host.gap(brand, 9);
         host.flex(host.text(brand, host.getString(R.string.app_name), 19, INK, true));
-        if (step > 0) host.text(brand, step + " of 4", 14, GREEN, true);
+        if (step > 0) host.text(brand, host.getString(R.string.progress, step), 14, GREEN, true);
         host.gap(root, 18);
         if (step > 0) {
             LinearLayout progress = host.row(root);
@@ -107,6 +107,7 @@ final class LaunchFlow {
             }
             host.gap(root, 24);
         }
+        host.languageButton(root);
         if (step == 1 && !prefs.getBoolean(REVIEWED, false)) {
             ImageView banner = new ImageView(host);
             banner.setBackground(host.bg(PINE, 22));
@@ -184,8 +185,8 @@ final class LaunchFlow {
         if ((!ready() || !screening) && app.enabled()) app.disableProtection();
         if (!host.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
                 || (!screening && !roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING))) {
-            heading(0, "Calling unavailable", "This phone needs cellular calling and Android’s Caller ID and spam option.");
-            host.button(host.root, "Exit", WHITE, host::finish);
+            heading(0, host.getString(R.string.unavailable), host.getString(R.string.requirements));
+            host.button(host.root, host.getString(R.string.exit), WHITE, host::finish);
             return true;
         }
         if (reviewingPower && host.canPrompt()) {
@@ -207,7 +208,7 @@ final class LaunchFlow {
                     if (host.canPrompt() && shown == 1 && !prefs.getBoolean(REVIEWED, false))
                         request(true);
                 });
-                if (screening) alternate("Manage caller ID apps", this::defaultSettings);
+                if (screening) alternate(host.getString(R.string.manage_id), this::defaultSettings);
                 break;
             case 2: battery(); break;
             case 3: soundCheck(); break;
@@ -219,17 +220,17 @@ final class LaunchFlow {
 
     private void overview() {
         heading(1, host.getString(R.string.keep),
-                "Android will ask for access here. Your usual Phone app still makes and answers calls.");
-        note(host.getString(R.string.phone), ready() ? "Allowed. You can change these permissions in Android settings."
-                : "Detect ringing and hang-ups, and show controls to stop or silence alerts.");
-        note(host.getString(R.string.contacts_opt), app.allowed(CONTACTS) ? "Allowed. Android can include your saved callers."
-                : "Allow to include saved callers. You can decline and still continue.");
+                host.getString(R.string.access_hint));
+        note(host.getString(R.string.phone), ready() ? host.getString(R.string.granted)
+                : host.getString(R.string.state_hint));
+        note(host.getString(R.string.contacts_opt), app.allowed(CONTACTS) ? host.getString(R.string.contacts_granted)
+                : host.getString(R.string.contacts_hint));
         if (ready() && prefs.getBoolean(REVIEWED, false) && !awaitingAccess) {
             if (!app.allowed(CONTACTS)) alternate(host.getString(R.string.allow), () -> request(true));
             alternate(host.getString(R.string.permissions), this::appSettings);
             action(host.getString(R.string.next), () -> move(2));
         } else {
-            host.text(host.root, "Follow the Android prompts to continue.", 15, GREEN, true);
+            host.text(host.root, host.getString(R.string.prompts), 15, GREEN, true);
             host.gap(host.root, 14);
         }
         TextView local = host.text(host.root, host.getString(R.string.privacy_note), 13, MUTED, false);
@@ -267,30 +268,30 @@ final class LaunchFlow {
     }
 
     private void recover() {
-        heading(1, host.getString(R.string.check_access), "Allow the missing access to continue. You can decline Contacts.");
+        heading(1, host.getString(R.string.check_access), host.getString(R.string.missing));
         if (!app.allowed(PHONE) || needsNotifications()) {
             String what = !app.allowed(PHONE) && needsNotifications() ? host.getString(R.string.phone)
-                    : !app.allowed(PHONE) ? "Phone" : "Notifications";
-            note(what, "If Android no longer shows a prompt, tap Open app settings and choose Permissions.");
+                    : !app.allowed(PHONE) ? host.getString(R.string.phone_only) : host.getString(R.string.notifications);
+            note(what, host.getString(R.string.prompt_help));
             action(host.getString(R.string.try_again), () -> request(false));
             alternate(host.getString(R.string.permissions), this::appSettings);
         } else if (!app.notifications().areNotificationsEnabled()) {
-            note("Notifications", "Enable notifications for Call Assistant, then come back here.");
-            action("Open notifications", () -> host.system(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            note(host.getString(R.string.notifications), host.getString(R.string.enable_notifications));
+            action(host.getString(R.string.open_notifications), () -> host.system(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, host.getPackageName())));
         } else {
-            note("Background protection", "Turn on the Background protection category to see service controls.");
-            action("Review call notifications", () -> host.system(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            note(host.getString(R.string.channel), host.getString(R.string.channel_hint));
+            action(host.getString(R.string.channel_settings), () -> host.system(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, host.getPackageName())
                     .putExtra(Settings.EXTRA_CHANNEL_ID, Assistant.CHANNEL)));
         }
     }
 
     private void battery() {
-        heading(2, host.getString(R.string.access), "When protection is on, a notification lets you stop it. Android can restart it after a reboot.");
+        heading(2, host.getString(R.string.access), host.getString(R.string.service_stop));
         note(app.batteryStatus(), app.restricted()
-                ? "Open Battery and allow background activity. Android may stop protection while access is restricted."
-                : "You can continue with your current settings. If alerts stop overnight, allow background activity under Battery.");
+                ? host.getString(R.string.restrict_help)
+                : host.getString(R.string.power_hint));
         alternate(host.getString(R.string.battery_review), () -> {
             wasRestricted = app.restricted();
             wasUnrestricted = app.unrestricted();
@@ -307,17 +308,17 @@ final class LaunchFlow {
 
     private void soundCheck() {
         boolean heard = prefs.getBoolean("heard", false);
-        heading(3, host.getString(R.string.confirm), "Check your headphones and media volume. The test plays for up to 10 seconds, even in silent mode.");
+        heading(3, host.getString(R.string.confirm), host.getString(R.string.sound_help));
         String issue = app.soundIssue();
         if (issue != null && !heard) {
-            note(issue, "Adjust your sound settings and come back to test the alert.");
+            note(issue, host.getString(R.string.adjust_sound));
             navigation(host.getString(R.string.settings), () -> host.system(new Intent(Settings.ACTION_SOUND_SETTINGS)));
             return;
         }
-        note(app.sound.name(), heard ? "You already confirmed this sound. You can listen again or go straight to the next step."
-                : "Tap Play test sound and confirm if you hear it. You can stop playback at any time.");
-        if (!app.screening()) note("Up next · Caller ID & spam",
-                "Android will ask you to choose Call Assistant. This can replace another spam filter. Your Phone app stays in place.");
+        note(app.sound.displayName(), heard ? host.getString(R.string.already_heard)
+                : host.getString(R.string.play_hint));
+        if (!app.screening()) note(host.getString(R.string.next_role),
+                host.getString(R.string.role_hint));
         if (heard) {
             alternate(host.getString(R.string.sound_test), host::playTest);
             navigation(host.getString(R.string.next), () -> move(4));
@@ -333,16 +334,16 @@ final class LaunchFlow {
     }
 
     private void chooseRole() {
-        heading(4, host.getString(R.string.role), "Your normal Phone app still makes and answers calls.");
+        heading(4, host.getString(R.string.role), host.getString(R.string.regular_phone));
         if (app.screening()) {
-            note("Call Assistant selected", "Android sends eligible incoming calls to Call Assistant for screening.");
-            alternate("Manage caller ID apps", this::defaultSettings);
+            note(host.getString(R.string.role_held), host.getString(R.string.screening_hint));
+            alternate(host.getString(R.string.manage_id), this::defaultSettings);
             navigation(host.getString(R.string.finish), () -> move(0));
             return;
         }
-        note("One screening app at a time", "Choose Call Assistant for caller ID. This can replace a spam filter. Call Assistant lets calls through.");
-        note("How counting works", "A declined call may count as unanswered. An answered call resets the count.");
-        if (roleCancelled) alternate("Open default app settings", this::defaultSettings);
+        note(host.getString(R.string.one_role), host.getString(R.string.screening_choice));
+        note(host.getString(R.string.counting), host.getString(R.string.counting_hint));
+        if (roleCancelled) alternate(host.getString(R.string.default_settings), this::defaultSettings);
         navigation(roleCancelled ? host.getString(R.string.again) : host.getString(R.string.choose), this::requestRole);
     }
 

@@ -46,15 +46,51 @@ public class Assistant extends Application {
         worker = new Handler(thread.getLooper());
         prefs.registerOnSharedPreferenceChangeListener(widgetUpdates);
         sound = new Sound(this);
-        NotificationChannel channel = new NotificationChannel(CHANNEL, "Background protection",
-                NotificationManager.IMPORTANCE_LOW);
-        channel.setSound(null, null);
-        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-        notifications().createNotificationChannel(channel);
+        updateChannel();
         worker.post(() -> {
             try { history(); } catch (Exception e) { reportError(); }
         });
     }
+
+    private void updateChannel() {
+        NotificationChannel channel = new NotificationChannel(CHANNEL, text(R.string.channel),
+                NotificationManager.IMPORTANCE_LOW);
+        channel.setSound(null, null);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        notifications().createNotificationChannel(channel);
+    }
+
+    String text(int id) { return Language.context(this).getString(id); }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if (worker != null) refreshLanguage();
+    }
+
+    void refreshLanguage() {
+        updateChannel();
+        if (monitor != null) monitor.updateNotice();
+        worker.post(() -> ProtectionWidget.sync(this));
+    }
+
+    // Before v0.7 the probe stored its English message. New builds keep a stable
+    // resource name so the result can be read in any supported language.
+    private int probeId() {
+        String saved = prefs.getString("probe", "");
+        android.content.res.Resources res = getResources();
+        for (int id : PROBE_MESSAGES)
+            if (res.getResourceEntryName(id).equals(saved)) return id;
+        android.content.res.Resources legacy = Language.withLocale(this, Locale.ENGLISH).getResources();
+        for (int id : PROBE_MESSAGES) if (legacy.getString(id).equals(saved)) return id;
+        return R.string.interrupted;
+    }
+    private static final int[] PROBE_MESSAGES = {
+        R.string.interrupted, R.string.permission_change, R.string.delayed, R.string.visible_app,
+        R.string.in_call, R.string.background_started, R.string.background_failed,
+        R.string.cancelled, R.string.muted_media, R.string.dnd
+    };
+    boolean probeStarted() { return probeId() == R.string.background_started; }
+    String probeMessage() { return text(probeId()); }
 
     NotificationManager notifications() { return getSystemService(NotificationManager.class); }
     boolean allowed(String permission) { return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED; }
@@ -78,8 +114,8 @@ public class Assistant extends Application {
     }
 
     String batteryStatus() {
-        if (restricted()) return "Background activity restricted";
-        return unrestricted() ? "Battery optimization off" : "Standard battery optimization";
+        if (restricted()) return text(R.string.restricted);
+        return unrestricted() ? text(R.string.unoptimized) : text(R.string.optimized);
     }
 
     void startProtection() {
@@ -91,7 +127,7 @@ public class Assistant extends Application {
 
     void startupFailed() {
         prefs.edit().putBoolean("enabled", false).apply();
-        toast("Android could not start protection. Check battery and notification settings.");
+        toast(text(R.string.start_failed));
         ui.post(this::changed);
     }
 
@@ -112,23 +148,27 @@ public class Assistant extends Application {
     }
     boolean silent() { return getSystemService(AudioManager.class).getRingerMode() == AudioManager.RINGER_MODE_SILENT; }
     String soundIssue() {
+        int id = soundProblem();
+        return id == 0 ? null : text(id);
+    }
+    int soundProblem() {
         if (notifications().getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL)
-            return "Do Not Disturb or another sound filter is active";
+            return R.string.dnd;
         if (getSystemService(AudioManager.class).getStreamVolume(AudioManager.STREAM_MUSIC) == 0)
-            return "Media volume is muted";
-        return null;
+            return R.string.muted_media;
+        return 0;
     }
     boolean contactsEnabled() {
         return prefs.getBoolean("useContacts", true) && allowed(Manifest.permission.READ_CONTACTS);
     }
     String protectionIssue() {
-        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) return "Cellular calling unavailable";
-        if (!notified()) return "Allow protection notifications";
-        if (!allowed(Manifest.permission.READ_PHONE_STATE)) return "Allow phone state access";
-        if (!screening()) return "Choose Call Assistant for caller ID and spam";
-        if (!prefs.getBoolean("heard", false)) return "Test the ring and confirm you heard it";
-        if (prefs.getBoolean("fault", false)) return "Storage unavailable • clear history to retry";
-        if (policy().mode == Policy.Mode.STUDY && entries("vip").isEmpty()) return "Add a VIP for Study mode";
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) return text(R.string.no_calls);
+        if (!notified()) return text(R.string.grant_notifications);
+        if (!allowed(Manifest.permission.READ_PHONE_STATE)) return text(R.string.grant_phone);
+        if (!screening()) return text(R.string.grant_role);
+        if (!prefs.getBoolean("heard", false)) return text(R.string.confirm_audio);
+        if (prefs.getBoolean("fault", false)) return text(R.string.storage_issue);
+        if (policy().mode == Policy.Mode.STUDY && entries("vip").isEmpty()) return text(R.string.need_vip);
         return soundIssue();
     }
     Policy policy() {
@@ -204,7 +244,10 @@ public class Assistant extends Application {
             TelephonyManager tm = getSystemService(TelephonyManager.class);
             String region = tm.getSimCountryIso();
             if (region == null || region.isEmpty()) region = tm.getNetworkCountryIso();
-            if (region == null || region.isEmpty()) region = Locale.getDefault().getCountry();
+            // The UI language must never select a different dialing region.
+            if (region == null || region.isEmpty())
+                region = android.content.res.Resources.getSystem().getConfiguration()
+                        .getLocales().get(0).getCountry();
             return PhoneNumberUtils.formatNumberToE164(raw, region.toUpperCase(Locale.ROOT));
         } catch (RuntimeException missingMetadata) {
             // Without regional metadata, only trust an already international number.
@@ -240,7 +283,7 @@ public class Assistant extends Application {
         worker.post(() -> {
             try {
                 String number = normalize(raw);
-                if (number == null) { ui.post(() -> toast("Use a valid number with its country code")); return; }
+                if (number == null) { ui.post(() -> toast(text(R.string.invalid_number))); return; }
                 String key = token(number);
                 ui.post(() -> {
                     if (epoch != generation) return;
@@ -264,14 +307,14 @@ public class Assistant extends Application {
     }
 
     // Only one anonymous reason, held in memory until the date changes or monitoring stops.
-    private String reason;
+    private int reason;
     private LocalDate reasonDay;
-    void forgetDecision() { reason = null; reasonDay = null; }
+    void forgetDecision() { reason = 0; reasonDay = null; }
     String lastDecision() {
         if (!LocalDate.now().equals(reasonDay)) forgetDecision();
-        return reason == null ? "No recent call decision available." : reason;
+        return reason == 0 ? text(R.string.no_reason) : text(reason);
     }
-    void note(String message) {
+    void note(int message) {
         if (!prefs.getBoolean("diagnostics",false)) return;
         reasonDay = LocalDate.now();
         reason = message;
@@ -310,7 +353,7 @@ public class Assistant extends Application {
         return base;
     }
 
-    interface Decision { void receive(String key, RepeatCalls.Alert alert, String reason); }
+    interface Decision { void receive(String key, RepeatCalls.Alert alert, int reason); }
 
     void evaluate(long id, String raw, Decision answer) {
         Policy base = policy();
@@ -321,24 +364,24 @@ public class Assistant extends Application {
                 String number = normalize(raw);
                 String key = number == null ? null : token(number);
                 RepeatCalls.Alert alert = RepeatCalls.Alert.NONE;
-                String why;
-                if (key == null) why = "No usable caller number.";
+                int why;
+                if (key == null) why = R.string.unknown_number;
                 else {
                     boolean vip = contains("vip",key);
                     Policy rules = thresholds(key, base);
-                    if (contains("block", key)) why = "Caller is on the exclusion list.";
-                    else if (muted(key)) why = "Temporary mute is active.";
-                    else if (!scheduled(rules, now)) why = "Outside the Sleep schedule.";
-                    else if (rules.mode == Policy.Mode.STUDY && !vip) why = "Study mode allows only VIPs.";
-                    else if (!rules.unsaved && !vip && !saved(number)) why = "Saved contact required.";
-                    else why = null;
-                    if (why != null) history().watchForAnswer(id, number);
+                    if (contains("block", key)) why = R.string.excluded;
+                    else if (muted(key)) why = R.string.muted;
+                    else if (!scheduled(rules, now)) why = R.string.off_schedule;
+                    else if (rules.mode == Policy.Mode.STUDY && !vip) why = R.string.only_study;
+                    else if (!rules.unsaved && !vip && !saved(number)) why = R.string.need_contact;
+                    else why = 0;
+                    if (why != 0) history().watchForAnswer(id, number);
                     else {
                         alert = history().ringing(id,number,rules,vip);
-                        if (alert == RepeatCalls.Alert.NONE) why = "Waiting for more calls within 15 minutes.";
+                        if (alert == RepeatCalls.Alert.NONE) why = R.string.waiting;
                     }
                 }
-                final String explanation = why;
+                final int explanation = why;
                 final RepeatCalls.Alert result = alert;
                 ui.post(() -> {
                     if (epoch == generation && enabled() && accessReady()) answer.receive(key,result,explanation);
