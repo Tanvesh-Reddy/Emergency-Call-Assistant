@@ -26,7 +26,7 @@ import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk={29,33,34,35},application=BackgroundTest.LocalApp.class)
+@Config(sdk={29,33,34,35,36},application=BackgroundTest.LocalApp.class)
 public class BackgroundTest {
     /** Robolectric does not provide the device AndroidKeyStore. Keep the real file and policy. */
     public static class LocalApp extends Assistant {
@@ -148,11 +148,26 @@ public class BackgroundTest {
     }
 
     @Test public void screeningRoleLostStopsMonitor() throws Exception {
+        app.prefs.edit().putBoolean("diagnostics",true).apply();
         ring();
+        app.mute(app.token(NUMBER));
+        assertEquals(1, app.muteCount());
+        assertTrue(app.lastDecision().contains("Waiting"));
         shadowOf(app.getSystemService(RoleManager.class)).removeHeldRole(RoleManager.ROLE_CALL_SCREENING);
         state(CALL_STATE_IDLE);
         assertFalse(app.enabled());
         assertTrue(shadowOf(monitor).isStoppedBySelf());
+        assertEquals(0, app.muteCount());
+        assertTrue(app.lastDecision().contains("No recent"));
+    }
+
+    @Test public void screeningWhileMonitorMissingExplainsGap() throws Exception {
+        app.prefs.edit().putBoolean("diagnostics",true).apply();
+        control.destroy();
+        control = null;
+        screen(++next, NUMBER);
+        assertTrue(app.lastDecision().contains("monitor was stopped"));
+        assertFalse(app.sound.playing());
     }
 
     @Test public void checkRunsWhenActivityStoppedAndIsSilentAfterTimeout() throws Exception {
@@ -321,5 +336,143 @@ public class BackgroundTest {
         Notification notice = shadowOf(app.notifications()).getNotification(408);
         assertEquals(1, notice.actions.length);
         assertEquals("Turn off",notice.actions[0].title.toString());
+    }
+
+    private void miss() throws Exception { ring(); state(CALL_STATE_IDLE); }
+
+    @Test public void filteredAnswerResetsOnlyThatCaller() throws Exception {
+        miss(); miss();
+        String other = "+12025550128";
+        for (int i=0;i<2;i++) {
+            screen(++next,other);
+            state(CALL_STATE_RINGING);
+            state(CALL_STATE_IDLE);
+        }
+        app.prefs.edit().putInt("mode",Policy.Mode.STUDY.ordinal()).apply();
+        ring();
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_OFFHOOK);
+        state(CALL_STATE_IDLE);
+        app.prefs.edit().putInt("mode",Policy.Mode.ALWAYS.ordinal()).apply();
+        ring();
+        assertFalse("Answered caller must restart from one",app.sound.playing());
+        state(CALL_STATE_IDLE);
+        screen(++next,other);
+        state(CALL_STATE_RINGING);
+        assertTrue(app.sound.playing());
+    }
+
+    @Test public void disablingPreservesDailyTotalUntilExplicitClear() throws Exception {
+        miss(); miss(); miss();
+        assertEquals(1,app.today());
+        app.disableProtection();
+        drain();
+        assertEquals(1,app.today());
+        app.clear(false, () -> {});
+        drain();
+        assertEquals(0,app.today());
+    }
+
+    @Test public void staleUnmatchedRingDoesNotUsePreviousIdentity() throws Exception {
+        miss(); miss();
+        screen(++next,NUMBER);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4));
+        state(CALL_STATE_RINGING);
+        assertFalse(app.sound.playing());
+    }
+
+    @Test public void normalMissesCountButPlaybackRequiresSilent() throws Exception {
+        AudioManager audio = app.getSystemService(AudioManager.class);
+        audio.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
+        miss(); miss();
+        assertEquals(0,app.today());
+        audio.setRingerMode(AudioManager.RINGER_MODE_SILENT);
+        ring();
+        assertTrue(app.sound.playing());
+    }
+
+    @Test public void mutedCallerDoesNotMuteAnotherVipAndExpires() throws Exception {
+        String second = "+12025550128";
+        app.add("vip",NUMBER,"One", () -> {});
+        app.add("vip",second,"Two", () -> {});
+        drain();
+        ring();
+        assertTrue(app.sound.playing());
+        Notification note = shadowOf(app.notifications()).getNotification(408);
+        assertEquals("Mute 30 min",note.actions[2].title.toString());
+        note.actions[2].actionIntent.send();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(app.sound.playing());
+        assertEquals(1,app.muteCount());
+        state(CALL_STATE_IDLE);
+        ring();
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        screen(++next,second);
+        state(CALL_STATE_RINGING);
+        assertTrue(app.sound.playing());
+        note.actions[2].actionIntent.send();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(30));
+        assertEquals(0,app.muteCount());
+        ring();
+        assertTrue(app.sound.playing());
+    }
+
+    @Test public void customRuleUsesPrivateTokenAndRespectsExclusion() throws Exception {
+        app.add("custom",NUMBER,"Family",2,3,() -> {});
+        drain();
+        assertFalse(app.entries("custom").toString().contains(NUMBER));
+        miss(); ring();
+        assertTrue(app.sound.playing());
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11));
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        ring();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11));
+        assertTrue(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        app.add("block",NUMBER,"", () -> {});
+        drain();
+        assertTrue(app.entries("custom").isEmpty());
+        ring();
+        assertFalse(app.sound.playing());
+    }
+
+    @Test public void diagnosticIsOptInAnonymousAndClearedOnStop() throws Exception {
+        miss();
+        assertTrue(app.lastDecision().contains("No recent"));
+        app.prefs.edit().putBoolean("diagnostics",true).apply();
+        miss();
+        assertTrue(app.lastDecision().contains("Waiting"));
+        app.notifications().setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE);
+        ring();
+        assertTrue(app.lastDecision().contains("Do Not Disturb"));
+        assertFalse(app.lastDecision().contains(NUMBER));
+        assertFalse(app.prefs.getAll().toString().contains(app.lastDecision()));
+        app.disableProtection();
+        drain();
+        assertTrue(app.lastDecision().contains("No recent"));
+    }
+
+    @Test public void filteredMissDoesNotInflateHistory() throws Exception {
+        miss();
+        app.prefs.edit().putInt("mode",Policy.Mode.STUDY.ordinal()).apply();
+        miss(); miss();
+        app.prefs.edit().putInt("mode",Policy.Mode.ALWAYS.ordinal()).apply();
+        ring();
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        ring();
+        assertTrue(app.sound.playing());
+    }
+
+    @Test public void sameTimestampDifferentNumberIsAmbiguous() throws Exception {
+        miss(); miss(); ring();
+        assertTrue(app.sound.playing());
+        screen(next,"+12025550128");
+        assertFalse(app.sound.playing());
     }
 }

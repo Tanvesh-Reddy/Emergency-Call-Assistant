@@ -24,6 +24,11 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled repeat-call protection matches screened calls to phone state and stops extra alerts on answer or hang-up."/>
         </service>
+        <receiver android:name="app.emergency.ProtectionWidget" android:exported="false"
+            android:label="@string/app_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/protection_widget"/>
+        </receiver>
         <receiver android:name="app.emergency.Silence" android:exported="false"/>
         <receiver android:name="app.emergency.RestoreProtection" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>

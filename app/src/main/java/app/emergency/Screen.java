@@ -10,15 +10,34 @@ import android.widget.*;
 abstract class Screen extends Activity {
     static final int INK = 0xff122f2c, MUTED = 0xff536c67, PAPER = 0xfff4f6f4, WHITE = Color.WHITE;
     static final int PINE = 0xff104740, GREEN = 0xff076f5b, MINT = 0xffd4f3e6, RED = 0xffaa3335;
+    boolean dark;
+    int inkColor(int color) {
+        if (!dark) return color;
+        if (color == INK) return 0xffe3f4ef;
+        if (color == MUTED) return 0xffb0c8c2;
+        if (color == RED) return 0xffffac9e;
+        if (color == GREEN) return 0xff8ceac9;
+        return color;
+    }
+    private int surface(int color) {
+        if (!dark) return color;
+        if (color == WHITE) return 0xff192c29;
+        if (color == PAPER) return 0xff0d1918;
+        if (color == GREEN) return 0xff087665;
+        return color;
+    }
     Assistant app;
     ScrollView scroll;
     LinearLayout root;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        dark = (getResources().getConfiguration().uiMode &
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         app = (Assistant) getApplication();
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setBackgroundColor(surface(PAPER));
         root = stack();
         scroll.addView(root);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -47,7 +66,7 @@ abstract class Screen extends Activity {
     GradientDrawable bg(int color, int radius) {
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(radius));
-        g.setColor(color);
+        g.setColor(surface(color));
         return g;
     }
     LinearLayout card(int color) {
@@ -62,7 +81,7 @@ abstract class Screen extends Activity {
         TextView v = new TextView(this);
         v.setText(value);
         v.setTextSize(size);
-        v.setTextColor(color);
+        v.setTextColor(inkColor(color));
         if (bold) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         v.setIncludeFontPadding(false);
         v.setLineSpacing(dp(2), 1);
@@ -79,7 +98,7 @@ abstract class Screen extends Activity {
         b.setAllCaps(false);
         b.setText(label);
         b.setTextSize(15);
-        b.setTextColor(color == GREEN || color == RED || color == PINE ? WHITE : PINE);
+        b.setTextColor(color == GREEN || color == RED || color == PINE ? WHITE : color == MINT ? PINE : inkColor(INK));
         b.setMinHeight(dp(48));
         b.setMinimumWidth(0);
         b.setMinWidth(0);

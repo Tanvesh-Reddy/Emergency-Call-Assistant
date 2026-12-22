@@ -21,7 +21,9 @@ public final class RepeatCalls {
     private static final class Attempt {
         final String caller;
         final long start;
-        Attempt(String caller, long start) {
+        final boolean eligible;
+        Attempt(String caller, long start, boolean eligible) {
+            this.eligible = eligible;
             this.caller = caller;
             this.start = start;
         }
@@ -58,10 +60,16 @@ public final class RepeatCalls {
     synchronized Alert ringing(long id, String caller, long now, Policy policy, boolean vip) {
         expire(now);
         if (caller == null || caller.trim().isEmpty() || active.containsKey(id)) return Alert.NONE;
-        active.put(id, new Attempt(caller, now));
+        active.put(id, new Attempt(caller, now, true));
         ArrayDeque<Long> times = history.get(caller);
         int prior = times == null ? 0 : times.size();
         return policy.decide(prior + 1, vip);
+    }
+
+    // An answered call clears past misses even when a schedule or filter excludes this attempt.
+    synchronized void watchForAnswer(long id, String caller, long now) {
+        expire(now);
+        if (history.containsKey(caller)) active.putIfAbsent(id, new Attempt(caller, now, false));
     }
 
     /** Signal once on answer or terminal disconnect. The audio owner stops playback separately. */
@@ -76,7 +84,7 @@ public final class RepeatCalls {
             while (pending.hasNext()) {
                 if (pending.next().caller.equals(caller)) pending.remove();
             }
-        } else if (result == Outcome.MISSED && now - attempt.start < window) {
+        } else if (attempt.eligible && result == Outcome.MISSED && now - attempt.start < window) {
             // Keep insertion order equal to the order of the latest confirmed misses.
             ArrayDeque<Long> times = history.remove(caller);
             if (times == null) times = new ArrayDeque<>();

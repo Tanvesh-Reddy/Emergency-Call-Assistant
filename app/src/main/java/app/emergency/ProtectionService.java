@@ -26,9 +26,10 @@ public final class ProtectionService extends Service {
     private static final class Attempt {
         final long id = IDS.incrementAndGet();
         final long received = SystemClock.elapsedRealtime();
-        String number;
+        String number, key;
         boolean ringing;
         Attempt(String number) { this.number = number; }
+        boolean matches(String other) { return number != null && number.equals(other); }
     }
 
     private final BroadcastReceiver phone = new BroadcastReceiver() {
@@ -92,7 +93,7 @@ public final class ProtectionService extends Service {
                 PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder note = new Notification.Builder(this, Assistant.CHANNEL)
                 .setContentTitle(audible == PROBE ? "Background sound test" :
-                        audible != 0 ? "Repeat-call alert" : "Call protection on")
+                        audible != 0 ? getString(R.string.alert) : "Call protection on")
                 .setContentText(probing ? "Waiting for the background check" :
                         "Your regular Phone app handles all calls")
                 .setContentIntent(open).setSmallIcon(R.drawable.shield)
@@ -101,10 +102,13 @@ public final class ProtectionService extends Service {
         if (Build.VERSION.SDK_INT >= 31)
             note.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         if (audible != 0 || probing) {
-            note.addAction(new Notification.Action.Builder(null, probing ? "Cancel test" : "Silence",
+            note.addAction(new Notification.Action.Builder(null, probing ? getString(R.string.cancel_test) : getString(R.string.quiet),
                     command(Silence.QUIET, probing ? PROBE : audible)).build());
         }
-        note.addAction(new Notification.Action.Builder(null, "Turn off", command(Silence.STOP, 0)).build());
+        note.addAction(new Notification.Action.Builder(null, getString(R.string.stop_button), command(Silence.STOP, 0)).build());
+        if (audible > 0 && current != null && current.key != null)
+            note.addAction(new Notification.Action.Builder(null, getString(R.string.mute_button),
+                    command(Silence.MUTE, audible)).build());
         return note.build();
     }
 
@@ -115,15 +119,18 @@ public final class ProtectionService extends Service {
     void screen(String number, long created) {
         if (!ready()) { shutDown(); return; }
         cancelProbe();
-        if (created > 0 && lastCreation == created) return;
+        if (created > 0 && lastCreation == created && (current == null || current.matches(number))) return;
         lastCreation = created;
         if (current != null) {
-            // Ignore an exact duplicate where Telecom omitted the creation time.
-            if (created == 0) return;
+            if (created == 0 && current.matches(number)) return;
             finish(RepeatCalls.Outcome.UNKNOWN);
+            app.note("Overlapping calls. Caller could not be confirmed.");
             return;
         }
-        if (number == null || number.isEmpty() || app.callState() == CALL_STATE_OFFHOOK) return;
+        if (number == null || number.isEmpty() || app.callState() == CALL_STATE_OFFHOOK) {
+            app.note("Caller unavailable or another call in progress.");
+            return;
+        }
         current = new Attempt(number);
         checkCall();
     }
@@ -137,8 +144,9 @@ public final class ProtectionService extends Service {
         if (!ready()) { shutDown(); return; }
         long age = SystemClock.elapsedRealtime() - attempt.received;
         int state = app.callState();
-        if (state < 0 || age >= 120000 || (!attempt.ringing && age >= 8000)) {
+        if (state < 0 || age >= 120000 || (!attempt.ringing && age >= 3000)) {
             finish(RepeatCalls.Outcome.UNKNOWN);
+            app.note("Call state timed out or could not be verified.");
             return;
         }
         if (state == CALL_STATE_OFFHOOK) {
@@ -152,8 +160,12 @@ public final class ProtectionService extends Service {
         }
         if (state == CALL_STATE_RINGING && !attempt.ringing) {
             attempt.ringing = true;
-            app.evaluate(attempt.id, attempt.number, alert -> play(attempt, alert));
-            attempt.number = null;
+            app.evaluate(attempt.id, attempt.number, (key, alert, reason) -> {
+                if (current != attempt || !ready()) return;
+                attempt.key = key;
+                if (reason != null) app.note(reason);
+                else play(attempt, alert);
+            });
         }
         // Audio may stop independently when silent mode or media settings change.
         if (audible == attempt.id && !app.sound.playing()) silence(attempt.id);
@@ -166,13 +178,24 @@ public final class ProtectionService extends Service {
     }
 
     private void play(Attempt attempt, RepeatCalls.Alert alert) {
+        if (!app.silent()) { app.note("Phone was in normal or vibrate mode."); return; }
         if (!canPlay(attempt)) return;
+        String issue = app.soundIssue();
+        if (issue != null) { app.note(issue); return; }
         if (app.sound.play(attempt.id, alert == RepeatCalls.Alert.SHORT, () -> canPlay(attempt))) {
             audible = attempt.id;
             app.counted();
+            app.note(alert == RepeatCalls.Alert.SHORT ? "Brief playback started." : "Full playback started.");
             updateNotice();
             if (alert == RepeatCalls.Alert.SHORT) timer.postDelayed(() -> silence(attempt.id), RepeatCalls.SHORT_MS);
-        }
+        } else app.note("Playback could not start.");
+    }
+
+    void muteCaller(long id) {
+        if (id <= 0 || audible != id || current == null || current.id != id || current.key == null) return;
+        app.mute(current.key);
+        silence(id);
+        app.note("Caller muted for 30 minutes.");
     }
 
     private void finish(RepeatCalls.Outcome result) {
@@ -180,8 +203,10 @@ public final class ProtectionService extends Service {
         Attempt ended = current;
         current = null;
         if (ended == null) return;
+        ended.number = null;
         silence(ended.id);
         if (ended.ringing) app.finished(ended.id, result);
+        if (ended.ringing && result == RepeatCalls.Outcome.ANSWERED) app.note("Call answered. Repeat count reset.");
     }
 
     void silence(long id) {
@@ -199,7 +224,7 @@ public final class ProtectionService extends Service {
         if (!ready() || current != null || app.callState() != CALL_STATE_IDLE || probing) return;
         probing = true;
         probeStarted = SystemClock.elapsedRealtime();
-        app.prefs.edit().putString("probe", "Test interrupted. Run it again.").putLong("probeTime", System.currentTimeMillis()).apply();
+        app.prefs.edit().remove("probeHeard").putString("probe", "Test interrupted. Run it again.").putLong("probeTime", System.currentTimeMillis()).apply();
         timer.postDelayed(probe, 10000);
         updateNotice();
         app.changed();
@@ -251,6 +276,7 @@ public final class ProtectionService extends Service {
     private void shutDown() {
         app.prefs.edit().putBoolean("enabled", false).apply();
         cancelSession();
+        app.clear(false, false, app::changed);
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }

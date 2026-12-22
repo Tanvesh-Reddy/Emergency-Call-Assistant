@@ -13,7 +13,11 @@ public final class Screening extends CallScreeningService {
         // Answer Telecom before contact lookup, disk I/O or audio work.
         respondToCall(details, new CallResponse.Builder().build());
         Assistant app = (Assistant) getApplication();
-        if (!app.enabled() || app.monitor == null) return;
+        if (!app.enabled()) return;
+        if (app.monitor == null) {
+            app.note("Protection monitor was stopped. Open Background to restart.");
+            return;
+        }
         Uri handle = details.getHandle();
         boolean failed = Build.VERSION.SDK_INT >= 30 &&
                 details.getCallerNumberVerificationStatus() == Connection.VERIFICATION_STATUS_FAILED;

@@ -75,6 +75,12 @@ final class DailyCalls {
         return alert;
     }
 
+    void watchForAnswer(long id, String number, LocalDate today, long now) {
+        advance(today);
+        String token = Base64.getEncoder().encodeToString(mac.doFinal(number.getBytes(StandardCharsets.UTF_8)));
+        engine.watchForAnswer(id, token, now);
+    }
+
     void finish(long id, RepeatCalls.Outcome outcome, LocalDate today, long now) throws IOException {
         advance(today);
         engine.finish(id, outcome, now);

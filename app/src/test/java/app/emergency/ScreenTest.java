@@ -8,7 +8,7 @@ import android.view.*;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk={34,35},application=Assistant.class)
+@Config(sdk={34,35,36},application=Assistant.class)
 public class ScreenTest {
     private TextView find(View v,String name){
         if(v instanceof TextView && ((TextView)v).getText().toString().equals(name))return (TextView)v;
@@ -280,7 +280,7 @@ public class ScreenTest {
         assertFalse(app.sound.playing());
     }
 
-    @Test @Config(sdk={29,33,34,35})
+    @Test @Config(sdk={29,33,34,35,36})
     public void firstLaunchRequestsOnlyApplicablePermissionsOnce() {
         Assistant app = device();
         Shadows.shadowOf(app).denyPermissions(PHONE, NOTIFY, CONTACTS);
@@ -361,5 +361,67 @@ public class ScreenTest {
         assertTrue(app.prefs.getBoolean("powerReview",false));
         find(a.root,"Back").performClick();
         assertNotNull(find(a.root,"Background access"));
+    }
+
+    @Test public void weeklySleepUsesStartDayAcrossMidnight() {
+        Assistant app = device();
+        app.prefs.edit().putInt("mode",Policy.Mode.SLEEP.ordinal()).putInt("days",16).apply();
+        Policy policy = app.policy();
+        java.time.LocalDateTime friday = java.time.LocalDateTime.of(2026,1,2,22,0);
+        assertTrue(app.scheduled(policy,friday));
+        assertFalse(app.scheduled(policy,friday.minusMinutes(1)));
+        assertTrue(app.scheduled(policy,friday.plusHours(8)));
+        assertFalse(app.scheduled(policy,friday.plusHours(9)));
+        assertFalse(app.scheduled(policy,friday.plusDays(1)));
+        app.prefs.edit().putInt("days",64).apply();
+        assertTrue(app.scheduled(policy,friday.plusDays(2).plusHours(7)));
+    }
+
+    @Test public void readinessShowsMutedVolumeAndCanForgetDecision() {
+        Main a = returningUser();
+        a.app.getSystemService(android.media.AudioManager.class).setStreamVolume(3,0,0);
+        ((View)find(a.root,"Bedtime check").getParent().getParent()).performClick();
+        assertNotNull(find(a.root,"Media volume is muted"));
+        a.app.prefs.edit().putBoolean("probeHeard",false).apply();
+        a.draw();
+        assertNotNull(find(a.root,"You reported no sound. Check your audio output and repeat the background test."));
+        find(a.root,"Explain the latest decision").performClick();
+        a.app.note("Waiting for more calls.");
+        assertNotNull(find(a.root,"Waiting for more calls."));
+        find(a.root,"Explain the latest decision").performClick();
+        assertNull(find(a.root,"Waiting for more calls."));
+        assertTrue(a.app.lastDecision().contains("No recent"));
+        assertEquals("Bluetooth audio",Bedtime.outputName(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP));
+        assertEquals("Headphones",Bedtime.outputName(android.media.AudioDeviceInfo.TYPE_USB_HEADSET));
+    }
+
+    @Test @Config(qualifiers="night")
+    public void nightThemeAndWidgetLinks() {
+        Main a = returningUser();
+        assertTrue(a.dark);
+        assertNotEquals(Screen.INK,a.inkColor(Screen.INK));
+        a.onNewIntent(new android.content.Intent(ProtectionWidget.CHECK));
+        assertNotNull(find(a.root,"Audio output"));
+        a.onNewIntent(new android.content.Intent(ProtectionWidget.CONTROL));
+        assertNotNull(find(a.root,"Start protection"));
+        assertFalse(a.app.enabled());
+        android.view.View widget = a.getLayoutInflater().inflate(R.layout.protection_widget,null);
+        assertNotNull(widget.findViewById(R.id.service_control));
+        assertNotNull(widget.findViewById(R.id.widget_check));
+    }
+
+    @Test public void openCallerEditorAndSleepDayPicker() {
+        Main a = returningUser();
+        a.go(2);
+        find(a.root,"+  Add caller rule").performClick();
+        android.app.AlertDialog editor = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(editor.isShowing());
+        editor.dismiss();
+        a.go(1);
+        find(a.root,"Every day").performClick();
+        android.app.AlertDialog days = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertEquals(7,days.getListView().getCount());
+        days.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
+        assertTrue(a.app.prefs.getInt("days",0) == 127);
     }
 }

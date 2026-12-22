@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center_vertical" android:orientation="horizontal"
+    android:paddingHorizontal="14dp" android:background="@drawable/widget_card">
+    <LinearLayout android:id="@+id/service_control" android:layout_width="0dp"
+        android:layout_weight="1" android:layout_height="match_parent"
+        android:gravity="center_vertical" android:orientation="vertical">
+        <TextView android:id="@+id/widget_status" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="#FFFFFF"
+            android:textSize="15sp" android:textStyle="bold" android:text="@string/app_name"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#A2EACB" android:textSize="13sp" android:text="@string/widget_manage"/>
+    </LinearLayout>
+    <ImageView android:id="@+id/widget_check" android:src="@drawable/shield" android:padding="4dp"
+        android:contentDescription="@string/bedtime" android:layout_width="48dp" android:layout_height="48dp"/>
+</LinearLayout>

@@ -1,8 +1,8 @@
 # Test the Android companion
 
-Use the [v0.5 test APK](testing/CallAssistant-0.5-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
+Use the [v0.6 test APK](testing/CallAssistant-0.6-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
 
-**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Versions up to v0.3 used the old dialer design. Upgrading from v0.4 preserves completed steps.
+**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Versions up to v0.3 used the old dialer design. Upgrading from v0.4 or v0.5 preserves completed steps.
 
 ## First launch
 
@@ -18,10 +18,26 @@ Use **Back** to revisit a step. **Next** continues through completed steps witho
 
 ## Check background operation
 
-1. Open **Background → Start 10-second check**, then press Home within ten seconds. Keep the screen awake for this first check. The selected sound should start after the countdown and play for up to ten seconds. Open Background to read the result. A playback start cannot confirm what you heard. This check leaves repeat counts untouched.
+1. Open **Background → Start 10-second check**, then press Home within ten seconds. Keep the screen awake for this first check. The selected sound should start after the countdown and play for up to ten seconds. Open Background to read the result and tap **Yes** or **No**. If you tap No, check for a warning in Bedtime check, then repeat the test. A playback start cannot confirm what you heard. This check leaves repeat counts untouched.
 2. With the screen locked, make five ordinary calls from one visible number within 15 minutes. Use a number outside the VIP and spam lists. Let each call return to idle before redialing. Allow calls 3, 4 and 5 to ring beyond ten seconds if your carrier permits. The first two should produce no additional sound. Calls 3 and 4 should sound for up to ten seconds. Call 5 should continue while ringing. Answer it in your usual Phone app. The next call should start a new count.
 3. Repeat after swiping the dashboard out of Recents, after a long idle period on battery and after rebooting and unlocking. Verify the notification and **Monitor running** each time. After reboot, counts start fresh. If monitoring stops, open **Background → Start protection** and check your battery settings. Force stop prevents monitoring.
 4. Use **Silence** on the notification during a live alert. The Phone app should keep showing the call. **Turn off** should end monitoring and clear repeat history. Reboot with protection off and verify it stays off. To restore a previous spam filter, open **Privacy & data → Manage default apps** and change the caller ID app.
+
+## New in v0.6
+
+Start each independent test with **Privacy & data → Clear call history**. Restore Always on, the default thresholds and silent mode between scenarios. Use regular calls from known test phones.
+
+| Test | What to look for |
+| --- | --- |
+| [Bedtime check](testing/bedtime.png) | Mute media, restore it, then connect headphones. Tap **Check again** after each change. Check the route and listen at a safe volume. Some devices report only connected outputs. |
+| Optional explanations | Enable **Explain the latest decision**. Miss one call. Look for a reason without caller details. Turn the feature off and back on. The reason should be gone. |
+| Temporary mute | On an active alert, choose **Mute 30 min**. The same phone should still be able to call. Verify another eligible caller can still trigger audio. Test **Emergency contacts → Undo all mutes**, then separately test expiry after 30 minutes. |
+| Custom rules | Add a caller rule for brief on 2, full on 3. Compare with a different caller using 3 and 5. Adding the same number to spam should replace the rule. |
+| Sleep days | Pick one evening and an end time after midnight. Check just before and after midnight and after the end time. The start day determines whether the overnight window runs. |
+| Normal to silent | Miss two eligible calls in normal mode. Switch to silent and make a third within 15 minutes. Expect a brief extra alert. |
+| Answer during Study | Miss two calls in Always on. Answer a call from the same non-VIP in Study. Return to Always on and verify the next call starts fresh. |
+| Daily total | Trigger an alert, turn off protection, then turn it back on. The daily total should stay, and repeat calls should start fresh. Explicitly clearing call history should reset the total. |
+| Widget and system Back | Add the Call Assistant widget. Tap the label for Background or the shield for Bedtime check. Compare the saved switch with the live service status. Test Back and the system dark theme. |
 
 ## Other checks on your phone
 
@@ -39,7 +55,7 @@ Use **Back** to revisit a step. **Next** continues through completed steps witho
 
 ## Build and automated checks
 
-Use JDK 17 and Android SDK 35. Open the repository in Android Studio or run the following commands from the repository root.
+Use JDK 17 and Android SDK platform 36 and Build Tools 35. Open the repository in Android Studio or run the following commands from the repository root.
 
 ```sh
 ./gradlew :app:assembleDebug

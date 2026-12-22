@@ -29,6 +29,10 @@ public class Assistant extends Application {
     int generation;
     static final String CHANNEL = "call_protection";
 
+    private final SharedPreferences.OnSharedPreferenceChangeListener widgetUpdates = (p, key) -> {
+        if (key == null || key.equals("enabled")) worker.post(() -> ProtectionWidget.sync(this));
+    };
+
     @Override public void onCreate() {
         super.onCreate();
         prefs = getSharedPreferences("assistant", MODE_PRIVATE);
@@ -40,6 +44,7 @@ public class Assistant extends Application {
         HandlerThread thread = new HandlerThread("Local history");
         thread.start();
         worker = new Handler(thread.getLooper());
+        prefs.registerOnSharedPreferenceChangeListener(widgetUpdates);
         sound = new Sound(this);
         NotificationChannel channel = new NotificationChannel(CHANNEL, "Background protection",
                 NotificationManager.IMPORTANCE_LOW);
@@ -93,7 +98,7 @@ public class Assistant extends Application {
     void disableProtection() {
         prefs.edit().putBoolean("enabled", false).apply();
         stopService(new Intent(this, ProtectionService.class));
-        clear(false, this::changed);
+        clear(false, false, this::changed);
         ui.post(this::changed);
     }
 
@@ -132,6 +137,16 @@ public class Assistant extends Application {
                 prefs.getInt("start", 1320), prefs.getInt("end", 420),
                 prefs.getBoolean("unknown", true));
     }
+    // A sleep interval belongs to the day on which it starts, including after midnight.
+    boolean scheduled(Policy policy, LocalDateTime now) {
+        if (policy.mode != Policy.Mode.SLEEP) return true;
+        int minute = now.toLocalTime().toSecondOfDay() / 60;
+        if (!policy.active(minute)) return false;
+        if (policy.start > policy.end && minute < policy.end) now = now.minusDays(1);
+        int bit = 1 << (now.getDayOfWeek().getValue() - 1);
+        return (prefs.getInt("days",127) & bit) != 0;
+    }
+
     static int minute() { return LocalTime.now().toSecondOfDay() / 60; }
 
     javax.crypto.SecretKey callerKey() throws Exception { return AndroidCallHistory.deviceKey(); }
@@ -146,13 +161,18 @@ public class Assistant extends Application {
     }
     void changed() { if (refresh != null) refresh.run(); }
 
-    void clear(boolean all, Runnable done) {
+    void clear(boolean all, Runnable done) { clear(all, true, done); }
+
+    void clear(boolean all, boolean resetTotals, Runnable done) {
         generation++;
         if (monitor != null) monitor.cancelSession();
         if (all) stopService(new Intent(this, ProtectionService.class));
         sound.stop();
-        if (all) prefs.edit().clear().putBoolean("companion", true).apply();
-        prefs.edit().remove("count").remove("date").apply();
+        if (all) prefs.edit().clear().putBoolean("companion", true).putBoolean("enabled",false).apply();
+        if (resetTotals) prefs.edit().remove("count").remove("date").remove("probe").remove("probeTime")
+                .remove("probeHeard").apply();
+        forgetDecision();
+        mutes.clear();
         worker.post(() -> {
             try {
                 if (all) sound.reset();
@@ -213,6 +233,9 @@ public class Assistant extends Application {
         return false;
     }
     void add(String list, String raw, String label, Runnable done) {
+        add(list, raw, label, 3, 5, done);
+    }
+    void add(String list, String raw, String label, int brief, int full, Runnable done) {
         int epoch = generation;
         worker.post(() -> {
             try {
@@ -222,10 +245,11 @@ public class Assistant extends Application {
                 ui.post(() -> {
                     if (epoch != generation) return;
                     SharedPreferences.Editor edit = prefs.edit();
-                    for (String name : new String[]{"vip", "block"}) {
+                    for (String name : new String[]{"vip", "block", "custom"}) {
                         Set<String> values = entries(name);
                         values.removeIf(s -> s.startsWith(key + "|"));
-                        if (list.equals(name)) values.add(key + "|" + label + "  •••• " +
+                        if (list.equals(name)) values.add(key + "|" +
+                                ("custom".equals(list) ? brief + "|" + full + "|" : "") + label + "  •••• " +
                                 number.substring(Math.max(0, number.length() - 2)));
                         edit.putStringSet(name, values);
                     }
@@ -239,23 +263,85 @@ public class Assistant extends Application {
         android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show();
     }
 
-    // The screening role does not grant system block-list or call-log access.
-    void evaluate(long id, String raw, java.util.function.Consumer<RepeatCalls.Alert> answer) {
-        Policy rules = policy();
-        int time = minute();
+    // Only one anonymous reason, held in memory until the date changes or monitoring stops.
+    private String reason;
+    private LocalDate reasonDay;
+    void forgetDecision() { reason = null; reasonDay = null; }
+    String lastDecision() {
+        if (!LocalDate.now().equals(reasonDay)) forgetDecision();
+        return reason == null ? "No recent call decision available." : reason;
+    }
+    void note(String message) {
+        if (!prefs.getBoolean("diagnostics",false)) return;
+        reasonDay = LocalDate.now();
+        reason = message;
+        changed();
+    }
+
+    // No phone numbers or mute records are written to disk. Expiry uses monotonic time.
+    private final Map<String,Long> mutes = new java.util.concurrent.ConcurrentHashMap<>();
+    void mute(String key) {
+        long until = SystemClock.elapsedRealtime() + 30 * 60000L;
+        mutes.put(key,until);
+        ui.postDelayed(() -> { if (mutes.remove(key,until)) changed(); },30 * 60000L);
+        changed();
+    }
+    boolean muted(String key) {
+        Long end = mutes.get(key);
+        return end != null && end > SystemClock.elapsedRealtime();
+    }
+    int muteCount() {
+        mutes.values().removeIf(end -> end <= SystemClock.elapsedRealtime());
+        return mutes.size();
+    }
+    void undoMutes() { mutes.clear(); changed(); }
+
+    private Policy thresholds(String key, Policy base) {
+        for (String entry : entries("custom")) {
+            if (!entry.startsWith(key + "|")) continue;
+            String[] fields = entry.split("[|]",4);
+            if (fields.length == 4) {
+                try {
+                    return new Policy(base.mode, Integer.parseInt(fields[1]), Integer.parseInt(fields[2]),
+                            base.start, base.end, base.unsaved);
+                } catch (IllegalArgumentException invalid) { return base; }
+            }
+        }
+        return base;
+    }
+
+    interface Decision { void receive(String key, RepeatCalls.Alert alert, String reason); }
+
+    void evaluate(long id, String raw, Decision answer) {
+        Policy base = policy();
+        LocalDateTime now = LocalDateTime.now();
         int epoch = generation;
         worker.post(() -> {
             try {
                 String number = normalize(raw);
-                if (number == null) return;
-                String key = token(number);
-                boolean vip = contains("vip", key);
-                boolean blocked = contains("block", key);
-                boolean known = !rules.unsaved && !vip && saved(number);
-                if (!rules.admits(time, vip, known, blocked)) return;
-                RepeatCalls.Alert result = history().ringing(id, number, rules, vip);
-                if (result != RepeatCalls.Alert.NONE) ui.post(() -> {
-                    if (epoch == generation && enabled() && accessReady()) answer.accept(result);
+                String key = number == null ? null : token(number);
+                RepeatCalls.Alert alert = RepeatCalls.Alert.NONE;
+                String why;
+                if (key == null) why = "No usable caller number.";
+                else {
+                    boolean vip = contains("vip",key);
+                    Policy rules = thresholds(key, base);
+                    if (contains("block", key)) why = "Caller is on the exclusion list.";
+                    else if (muted(key)) why = "Temporary mute is active.";
+                    else if (!scheduled(rules, now)) why = "Outside the Sleep schedule.";
+                    else if (rules.mode == Policy.Mode.STUDY && !vip) why = "Study mode allows only VIPs.";
+                    else if (!rules.unsaved && !vip && !saved(number)) why = "Saved contact required.";
+                    else why = null;
+                    if (why != null) history().watchForAnswer(id, number);
+                    else {
+                        alert = history().ringing(id,number,rules,vip);
+                        if (alert == RepeatCalls.Alert.NONE) why = "Waiting for more calls within 15 minutes.";
+                    }
+                }
+                final String explanation = why;
+                final RepeatCalls.Alert result = alert;
+                ui.post(() -> {
+                    if (epoch == generation && enabled() && accessReady()) answer.receive(key,result,explanation);
                 });
             } catch (Exception e) { reportError(); }
         });

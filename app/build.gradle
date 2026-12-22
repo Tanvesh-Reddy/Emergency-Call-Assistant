@@ -1,16 +1,16 @@
 plugins {
-    id 'com.android.application' version '8.7.3'
+    id 'com.android.application' version '8.10.1'
 }
 
 android {
     namespace 'app.emergency'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId 'app.emergency.assistant'
         minSdk 29
-        targetSdk 35
-        versionCode 5
-        versionName '0.5'
+        targetSdk 36
+        versionCode 6
+        versionName '0.6'
     }
     sourceSets.main.java.srcDirs += ['../backend/src', '../backend/android']
     compileOptions {
@@ -23,5 +23,5 @@ android.testOptions.unitTests.includeAndroidResources = true
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
 }
