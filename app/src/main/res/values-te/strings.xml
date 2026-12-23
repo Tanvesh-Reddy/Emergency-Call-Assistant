@@ -95,7 +95,7 @@
     <string name="add_block">"+ స్పామ్‌గా గుర్తించండి"</string>
     <string name="only_vip">"VIPలకు మాత్రమే అలర్ట్"</string>
     <string name="meeting_hint">"VIP నుంచి 5వ కాల్ మాత్రమే మోగుతుంది"</string>
-    <string name="meeting_info">"15 నిమిషాల్లో ఒకే VIP నుంచి నాలుగు కాల్స్ మిస్ అయితే 5వ కాల్ మాత్రమే మోగుతుంది. తనిఖీ చేసిన మిగతా కాల్స్ మోగవు."</string>
+    <string name="meeting_info">"15 నిమిషాల్లో ఒకే VIP నుంచి 5వ కాల్ మాత్రమే మోగుతుంది. మీరు కాల్ ఎత్తినా, ఆ VIP నుంచి 15 నిమిషాలు కాల్ రాకపోయినా లెక్క మళ్లీ మొదలవుతుంది."</string>
     <string name="meeting_backup">"Android తనిఖీకి పంపని కాల్స్ కోసం ఫోన్‌ను సైలెంట్‌లో ఉంచండి."</string>
     <string name="meeting_empty">"VIPలు లేరు. తనిఖీ చేసిన కాల్స్ ఏవీ మోగవు."</string>
     <string name="always_hint">"పగలూ రాత్రీ"</string>

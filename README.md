@@ -1,13 +1,13 @@
 # Emergency-Call-Assistant
 Have you ever experienced a situation in which your phone is silent while sleeping and your phone gets blowed by calls which were actually important and you couldn't attend them . This becomes really risky when the call is something important . In order to prevent the situation from coming I'm building this app
 
-## Android test build 0.9
+## Android test build 0.10
 
-[Get the Android 10+ test APK](testing/CallAssistant-0.9-test.apk) · [Test on a phone](TESTING.md) · [Rules and private storage](backend/README.md)
+[Get the Android 10+ test APK](testing/CallAssistant-0.10-test.apk) · [Test on a phone](TESTING.md) · [Rules and private storage](backend/README.md)
 
 **Keep your regular Phone app.** Call Assistant uses Android's separate **Caller ID & spam** role to notice incoming calls while the dashboard is closed. Your usual Phone app makes and answers calls. Android allows a single screening app, so choosing Call Assistant can replace a spam filter. Call Assistant allows calls through.
 
-**If you installed v0.3 or another dialer build**, restore your usual Phone app in Settings → Apps → Default apps → Phone app before updating. Launch v0.9 to review access and switch protection on again.
+**If you installed v0.3 or another dialer build**, restore your usual Phone app in Settings → Apps → Default apps → Phone app before updating. Launch v0.10 to review access and switch protection on again.
 
 ### Meeting mode
 
@@ -17,10 +17,14 @@ With **Protection** running, choose **Meeting**. Under **Emergency contacts → 
 | --- | --- |
 | Same VIP, calls 1–4 within 15 minutes | Silent |
 | Same VIP, call 5 after four eligible misses | Full alert while ringing |
-| Same VIP, calls 6 and above in that window | Silent |
+| Same VIP, further calls before a reset | Silent |
 | Anyone else, including callers with custom thresholds | Silent |
 
-Each number has its own rolling 15-minute count. Answering resets that number. The usual thresholds stay saved for other modes. With no VIPs, every screened call stays quiet.
+Each VIP can trigger **one alert per sequence**. After the fifth eligible call, older misses dropping out of the 15-minute window cannot make the phone ring again. The count starts fresh when you answer that caller or 15 minutes pass without another detected call from that number. Each VIP has a separate count.
+
+For example, if the same VIP calls every 3 minutes and 5 seconds, only call 5 gets an alert. If they wait 15 minutes, their next call is call 1. Muted media or Do Not Disturb can still prevent audio on call 5. There is no automatic retry on later calls.
+
+The usual thresholds stay saved for other modes. With no VIPs, every screened call stays quiet.
 
 **Keep your phone on silent as a backup.** Android can skip calls, including saved contacts without Contacts permission. Grant Contacts for saved VIPs. Meeting asks Android to silence each screened call without changing the system ringer. The fifth-call sound uses media volume and respects Do Not Disturb and temporary mutes. Check the monitor before use.
 
@@ -83,8 +87,8 @@ Preview 12 built-in sounds or import up to ten seconds of a local audio file. Au
 
 ### Build verification
 
-The signed test APK uses Android SDK platform 36, Build Tools 35 and ECJ. It has the same test certificate as v0.8. Local Gradle builds use their own debug keys.
+The signed test APK uses Android SDK platform 36, Build Tools 35 and ECJ. It has the same test certificate as v0.9. Local Gradle builds use their own debug keys.
 
-SHA-256 for v0.9 is `93c08f6e22b38a2169ae169681805e4b635f13a303f583c6ac0f584d4d337244`.
+SHA-256 for v0.10 is `2904c1a63150c07de389955369909556ffdfb8cedfcf43368bec541867508da9`.
 
-Four Java suites and 228 Robolectric test runs passed. Background and initial permission tests cover simulated Android 10, 13, 14, 15 and 16. Language and appearance tests cover simulated Android 10, 13 and 16. Other UI tests cover simulated Android 14 through 16. Carrier delivery, audible output, widget behavior on real launchers and overnight reliability still need physical testing.
+Four Java suites and 238 Robolectric test runs passed. Background and initial permission tests cover simulated Android 10, 13, 14, 15 and 16. Language and appearance tests cover simulated Android 10, 13 and 16. Other UI tests cover simulated Android 14 through 16. Carrier delivery, audible output, widget behavior on real launchers and overnight reliability still need physical testing.

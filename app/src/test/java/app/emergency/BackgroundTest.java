@@ -533,6 +533,47 @@ public class BackgroundTest {
         assertEquals(3,app.today());
     }
 
+    @Test public void meetingDoesNotRingAgainAsOlderMissesExpire() throws Exception {
+        app.add("vip",NUMBER,"One",() -> {});
+        drain();
+        app.selectMode(Policy.Mode.MEETING);
+        // Starting on the sixth call, each attempt has exactly four earlier
+        // misses inside 15 minutes. Even a fixed cooldown from call 5 fails here.
+        for (int i=1; i<=11; i++) {
+            if (i>1) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(185));
+            screen(++next, NUMBER, true);
+            state(CALL_STATE_RINGING);
+            assertEquals("VIP attempt " + i, i==5, app.sound.playing());
+            state(CALL_STATE_IDLE);
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(15));
+        for (int i=1; i<=5; i++) meetingCall(NUMBER,i==5);
+    }
+
+    @Test public void meetingResetAndSuppressionArePerVip() throws Exception {
+        String other = "+12025550128";
+        app.add("vip",NUMBER,"One",() -> {});
+        app.add("vip",other,"Two",() -> {});
+        drain();
+        app.selectMode(Policy.Mode.MEETING);
+        for (int i=1; i<=5; i++) meetingCall(NUMBER,i==5);
+        for (int i=1; i<=5; i++) meetingCall(other,i==5);
+        screen(++next,NUMBER,true);
+        state(CALL_STATE_RINGING);
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_OFFHOOK);
+        state(CALL_STATE_IDLE);
+        for (int i=1; i<=5; i++) meetingCall(NUMBER,i==5);
+        // Keep only the second VIP’s sequence going across two shorter gaps.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(10));
+        meetingCall(other,false);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(6));
+        for (int i=1; i<=5; i++) {
+            meetingCall(other,false);
+            meetingCall(NUMBER,i==5);
+        }
+    }
+
     @Test public void meetingHonorsDoNotDisturbAndProtectionSwitch() throws Exception {
         app.add("vip",NUMBER,"One",() -> {});
         drain();

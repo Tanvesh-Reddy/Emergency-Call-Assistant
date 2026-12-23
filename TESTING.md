@@ -1,8 +1,8 @@
 # Test the Android companion
 
-Use the [v0.9 test APK](testing/CallAssistant-0.9-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
+Use the [v0.10 test APK](testing/CallAssistant-0.10-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
 
-**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Versions up to v0.3 used the old dialer design. Upgrading from v0.4 through v0.8 preserves completed steps.
+**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Versions up to v0.3 used the old dialer design. Upgrading from v0.4 through v0.9 preserves completed steps.
 
 ## First launch
 
@@ -23,13 +23,19 @@ Use **Back** to revisit a step. **Next** continues through completed steps witho
 3. Repeat after swiping the dashboard out of Recents, after a long idle period on battery and after rebooting and unlocking. Verify the notification and **Monitor running** each time. After reboot, counts start fresh. If monitoring stops, open **Background → Start protection** and check your battery settings. Force stop prevents monitoring.
 4. Use **Silence** on the notification during a live alert. The Phone app should keep showing the call. **Turn off** should end monitoring and clear repeat history. Reboot with protection off and verify it stays off. To restore a previous spam filter, open **Privacy & data → Manage default apps** and change the caller ID app.
 
-## Meeting mode in v0.9
+## Meeting mode in v0.10
 
 1. Grant Contacts, enable protection and select **Meeting**. Clear call history, add one VIP and confirm the [fixed rule](testing/meeting-rules.png). Check media volume and leave Do Not Disturb off.
 2. Have that VIP call seven times in 15 minutes. Let each call end unanswered before the next. Check that only call 5 plays the selected sound, including past ten seconds while still ringing. Confirm that calls remain visible and answerable.
 3. Repeat with normal, vibrate and silent ringer settings, clearing history each time. Check the ringer setting remains unchanged. Answer midway and verify the count restarts. Test with a gap of 15 minutes and with two VIP numbers alternating.
 4. Try a non-VIP, then a custom rule set to 2 and 3. All screened calls should stay silent. Test with no VIPs. Verify Do Not Disturb, a temporary mute or zero media volume suppresses the exception. Check that leaving Meeting restores ordinary behavior for the next call.
 5. Android can skip calls, including saved callers without Contacts permission. Keep the phone on silent as a backup and check the monitor notification. Confirm that stopping protection stops screening-based silencing.
+
+### Check that the fifth call rings only once
+
+1. Start fresh with a VIP test number. Make unanswered calls every 3 minutes and 5 seconds, measured between call starts. Call 5 should trigger the alert. Call 6 starts at 15 minutes and 25 seconds, after call 1 has expired. Calls 6 through 11 should all stay quiet even though call 11 starts more than 15 minutes after call 5.
+2. Wait at least 15 minutes from the last call start. Make five more calls within 15 minutes. Only the fifth should alert. Answer it and repeat without waiting. The answer should start a new count.
+3. Try alternating two VIPs. Each can trigger its own fifth-call alert. Answering one does not reset the other. Keep protection running throughout, since stopping it clears all local history.
 
 ## Appearance in v0.8
 

@@ -8,7 +8,40 @@ public class PolicyTest {
         if (!ok) throw new AssertionError();
     }
 
+    private static void meetingSequence() {
+        Policy meeting = new Policy(MEETING, 3, 5, 0, 1, true);
+        RepeatCalls calls = new RepeatCalls();
+        long time = 0;
+        for (int n=1; n<=14; n++) {
+            check(calls.ringing(n,"one",time,meeting,true) == (n == 5 ? UNTIL_CALL_END : NONE));
+            calls.finish(n,RepeatCalls.Outcome.MISSED,time+20_000);
+            if (n < 14) time += 185_000;
+        }
+        // One second short of a full quiet interval must not start a new series.
+        time += RepeatCalls.WINDOW_MS-1000;
+        for (int n=1; n<=5; n++) {
+            check(calls.ringing(n,"one",time,meeting,true) == NONE);
+            calls.finish(n,RepeatCalls.Outcome.MISSED,time);
+        }
+        time += RepeatCalls.WINDOW_MS;
+        for (int n=1; n<=5; n++) {
+            check(calls.ringing(n,"one",time,meeting,true) == (n == 5 ? UNTIL_CALL_END : NONE));
+            calls.finish(n,RepeatCalls.Outcome.MISSED,time);
+        }
+        // Other modes retain their existing VIP rules. Returning to Meeting
+        // must not unlock another alert for the same unanswered sequence.
+        check(calls.ringing(6,"one",time,Policy.STANDARD,true) == UNTIL_CALL_END);
+        calls.finish(6,RepeatCalls.Outcome.MISSED,time);
+        check(calls.ringing(7,"one",time,meeting,true) == NONE);
+        calls.finish(7,RepeatCalls.Outcome.ANSWERED,time);
+        for (int n=1; n<=5; n++) {
+            check(calls.ringing(n,"one",time,meeting,true) == (n == 5 ? UNTIL_CALL_END : NONE));
+            calls.finish(n,RepeatCalls.Outcome.MISSED,time);
+        }
+    }
+
     public static void main(String[] args) {
+        meetingSequence();
         Policy study = new Policy(STUDY, 3, 5, 1320, 420, true);
         check(!study.admits(0, false, true, false));
         check(study.admits(0, true, false, false));

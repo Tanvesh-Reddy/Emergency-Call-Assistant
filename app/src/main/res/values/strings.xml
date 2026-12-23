@@ -95,7 +95,7 @@
     <string name="add_block">"+  Mark spam"</string>
     <string name="only_vip">"Only VIPs can trigger an alert"</string>
     <string name="meeting_hint">"Only a VIP’s 5th call rings"</string>
-    <string name="meeting_info">"After four missed calls from the same VIP in 15 minutes, only call 5 rings. All other screened calls stay quiet."</string>
+    <string name="meeting_info">"Only the 5th call from the same VIP in 15 minutes rings. It resets when you answer or when that VIP goes 15 minutes without calling."</string>
     <string name="meeting_backup">"Keep the phone on silent for calls Android skips."</string>
     <string name="meeting_empty">"No VIPs added. All screened calls stay quiet."</string>
     <string name="always_hint">"All day, including overnight"</string>

@@ -15,8 +15,22 @@ public final class RepeatCalls {
     private final long window;
     private long lastTime;
     static final int MAX_CALLERS = 128;
-    private final LinkedHashMap<String, ArrayDeque<Long>> history;
+    private final LinkedHashMap<String, History> history;
     private final Map<Long, Attempt> active = new HashMap<>();
+
+    // The rolling count determines when a VIP first qualifies. Once used, the
+    // Meeting exception stays consumed until an answer or a whole window of quiet.
+    static final class History {
+        final ArrayDeque<Long> misses = new ArrayDeque<>();
+        long lastCallAfterTrigger = -1;
+
+        boolean meetingUsed() { return lastCallAfterTrigger >= 0; }
+
+        long oldest() {
+            if (misses.isEmpty()) return lastCallAfterTrigger;
+            return meetingUsed() ? Math.min(misses.getFirst(), lastCallAfterTrigger) : misses.getFirst();
+        }
+    }
 
     private static final class Attempt {
         final String caller;
@@ -35,7 +49,7 @@ public final class RepeatCalls {
         this(windowMs, new LinkedHashMap<>());
     }
 
-    RepeatCalls(long windowMs, LinkedHashMap<String, ArrayDeque<Long>> history) {
+    RepeatCalls(long windowMs, LinkedHashMap<String, History> history) {
         this.history = history;
         if (windowMs <= 0) throw new IllegalArgumentException("Invalid window");
         window = windowMs;
@@ -44,11 +58,14 @@ public final class RepeatCalls {
     public synchronized void expire(long now) {
         if (now < lastTime) throw new IllegalArgumentException("Time went backwards");
         lastTime = now;
-        Iterator<ArrayDeque<Long>> rows = history.values().iterator();
+        Iterator<History> rows = history.values().iterator();
         while (rows.hasNext()) {
-            ArrayDeque<Long> times = rows.next();
+            History row = rows.next();
+            if (row.meetingUsed() && now - row.lastCallAfterTrigger >= window)
+                row.lastCallAfterTrigger = -1;
+            ArrayDeque<Long> times = row.misses;
             while (!times.isEmpty() && now - times.peekFirst() >= window) times.removeFirst();
-            if (times.isEmpty()) rows.remove();
+            if (times.isEmpty() && !row.meetingUsed()) rows.remove();
         }
     }
 
@@ -61,15 +78,30 @@ public final class RepeatCalls {
         expire(now);
         if (caller == null || caller.trim().isEmpty() || active.containsKey(id)) return Alert.NONE;
         active.put(id, new Attempt(caller, now, true));
-        ArrayDeque<Long> times = history.get(caller);
-        int prior = times == null ? 0 : times.size();
-        return policy.decide(prior + 1, vip);
+        History row = history.get(caller);
+        if (row != null && row.meetingUsed()) {
+            row.lastCallAfterTrigger = now;
+            if (policy.mode == Policy.Mode.MEETING) return Alert.NONE;
+        }
+        int prior = row == null ? 0 : row.misses.size();
+        Alert alert = policy.decide(prior + 1, vip);
+        // Reserve the exception at the decision, before async playback or hang-up.
+        // The fifth attempt necessarily has an existing row with four prior misses.
+        if (policy.mode == Policy.Mode.MEETING && alert != Alert.NONE)
+            row.lastCallAfterTrigger = now;
+        return alert;
     }
 
     // An answered call clears past misses even when a schedule or filter excludes this attempt.
-    synchronized void watchForAnswer(long id, String caller, long now) {
+    synchronized boolean watchForAnswer(long id, String caller, long now) {
         expire(now);
-        if (history.containsKey(caller)) active.putIfAbsent(id, new Attempt(caller, now, false));
+        History row = history.get(caller);
+        if (row == null || active.containsKey(id)) return false;
+        active.put(id, new Attempt(caller, now, false));
+        // A filtered call still breaks the quiet interval, without adding a miss.
+        if (!row.meetingUsed()) return false;
+        row.lastCallAfterTrigger = now;
+        return true;
     }
 
     /** Signal once on answer or terminal disconnect. The audio owner stops playback separately. */
@@ -86,10 +118,19 @@ public final class RepeatCalls {
             }
         } else if (attempt.eligible && result == Outcome.MISSED && now - attempt.start < window) {
             // Keep insertion order equal to the order of the latest confirmed misses.
-            ArrayDeque<Long> times = history.remove(caller);
-            if (times == null) times = new ArrayDeque<>();
-            if (history.size() >= MAX_CALLERS) history.remove(history.keySet().iterator().next());
-            history.put(caller, times);
+            History row = history.remove(caller);
+            if (row == null) row = new History();
+            if (history.size() >= MAX_CALLERS) {
+                // Keep a consumed Meeting exception ahead of ordinary caller counts.
+                String victim = null;
+                for (Map.Entry<String, History> entry : history.entrySet()) {
+                    if (!entry.getValue().meetingUsed()) { victim = entry.getKey(); break; }
+                }
+                if (victim == null) return;
+                history.remove(victim);
+            }
+            history.put(caller, row);
+            ArrayDeque<Long> times = row.misses;
             // Overlapping calls can disconnect in a different order than they started.
             ArrayDeque<Long> later = new ArrayDeque<>();
             while (!times.isEmpty() && times.peekLast() > attempt.start)

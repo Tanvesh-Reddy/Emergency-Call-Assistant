@@ -72,7 +72,7 @@ public final class AndroidCallHistory implements AutoCloseable {
         return calls.ringing(id, canonicalNumber, LocalDate.now(), SystemClock.elapsedRealtime(), policy, vip);
     }
 
-    void watchForAnswer(long id, String number) {
+    void watchForAnswer(long id, String number) throws IOException {
         checkOwner();
         calls.watchForAnswer(id, number, LocalDate.now(), SystemClock.elapsedRealtime());
     }

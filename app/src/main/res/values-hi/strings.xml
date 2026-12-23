@@ -95,7 +95,7 @@
     <string name="add_block">"+ स्पैम जोड़ें"</string>
     <string name="only_vip">"केवल VIP पर अलर्ट"</string>
     <string name="meeting_hint">"सिर्फ़ VIP की पाँचवीं कॉल बजेगी"</string>
-    <string name="meeting_info">"15 मिनट में एक ही VIP की चार कॉल छूटने पर सिर्फ़ पाँचवीं कॉल बजेगी। बाकी सभी जाँची गई कॉल शांत रहेंगी।"</string>
+    <string name="meeting_info">"15 मिनट में एक ही VIP की सिर्फ़ पाँचवीं कॉल बजेगी। जवाब देने पर या उस VIP की 15 मिनट तक कोई कॉल न आने पर गिनती फिर शुरू होगी।"</string>
     <string name="meeting_backup">"Android जिन कॉल को जाँच के लिए नहीं भेजता, उनके लिए फ़ोन साइलेंट रखें।"</string>
     <string name="meeting_empty">"कोई VIP नहीं है। सभी जाँची गई कॉल शांत रहेंगी।"</string>
     <string name="always_hint">"दिन-रात"</string>

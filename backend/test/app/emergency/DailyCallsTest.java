@@ -25,6 +25,34 @@ public class DailyCallsTest {
         calls.finish(id, MISSED, day, now);
     }
 
+    private static void meetingRestart(Path dir, SecretKey key) throws Exception {
+        Policy meeting = new Policy(Policy.Mode.MEETING,3,5,1320,420,true);
+        DailyCalls calls = new DailyCalls(dir,key,1,DAY,0,WINDOW,true);
+        for (int i=0;i<4;i++) miss(calls,NUMBER,DAY,i*185_000L);
+        check(calls.ringing(++id,NUMBER,DAY,740_000,meeting,true) == UNTIL_CALL_END);
+        // Restart before the fifth call disconnects. The four misses are still
+        // present, but the Meeting exception was reserved before playback.
+        calls = new DailyCalls(dir,key,1,NEXT,741_000,WINDOW,true);
+        check(calls.ringing(++id,NUMBER,NEXT,742_000,meeting,true) == NONE);
+        calls.finish(id,MISSED,NEXT,743_000);
+        calls = new DailyCalls(dir,key,1,NEXT,925_000,WINDOW,true);
+        check(calls.ringing(++id,NUMBER,NEXT,925_000,meeting,true) == NONE);
+        calls.finish(id,MISSED,NEXT,926_000);
+        // A filtered call extends the quiet timer, without inflating the count.
+        calls.watchForAnswer(++id,NUMBER,NEXT,1_800_000);
+        calls.finish(id,MISSED,NEXT,1_800_001);
+        calls.cleanup(NEXT,1_900_000);
+        calls = new DailyCalls(dir,key,1,NEXT,1_910_000,WINDOW,true);
+        check(calls.nextExpiry() == 1_800_000 + WINDOW);
+        for (int i=0;i<5;i++) {
+            check(calls.ringing(++id,NUMBER,NEXT,2_000_000+i,meeting,true) == NONE);
+            calls.finish(id,MISSED,NEXT,2_000_000+i);
+        }
+        calls.cleanup(NEXT,2_000_004 + WINDOW);
+        check(calls.nextExpiry() == Long.MAX_VALUE);
+        check(!Files.exists(dir.resolve("repeat-calls.bin")));
+    }
+
     public static void main(String[] args) throws Exception {
         SecretKey key = KeyGenerator.getInstance("HmacSHA256").generateKey();
         Path dir = Files.createTempDirectory("history-test");
@@ -89,6 +117,7 @@ public class DailyCallsTest {
         check(calls.ringing(++id, NUMBER, NEXT, WINDOW + 1) == NONE);
         calls.cleanup(NEXT, WINDOW + 2);
         check(!Files.exists(file));
+        meetingRestart(dir,key);
         Files.delete(dir);
         System.out.println("DailyCalls tests passed. Maximum snapshot bytes = " + DailyCalls.MAX_BYTES);
     }

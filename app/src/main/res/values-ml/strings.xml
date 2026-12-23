@@ -95,7 +95,7 @@
     <string name="add_block">"+ സ്പാമായി അടയാളപ്പെടുത്തുക"</string>
     <string name="only_vip">"VIP കോളുകൾക്ക് മാത്രം അലർട്ട്"</string>
     <string name="meeting_hint">"VIP യുടെ അഞ്ചാമത്തെ കോൾ മാത്രം മുഴങ്ങും"</string>
-    <string name="meeting_info">"15 മിനിറ്റിൽ ഒരേ VIP യുടെ നാല് കോളുകൾ നഷ്ടപ്പെട്ടാൽ അഞ്ചാമത്തെ കോൾ മാത്രം മുഴങ്ങും. പരിശോധിച്ച മറ്റ് കോളുകൾ മുഴങ്ങില്ല."</string>
+    <string name="meeting_info">"15 മിനിറ്റിൽ ഒരേ VIP യുടെ അഞ്ചാമത്തെ കോൾ മാത്രം മുഴങ്ങും. നിങ്ങൾ കോൾ എടുത്താലോ ആ VIP യിൽ നിന്ന് 15 മിനിറ്റ് കോൾ വരാതിരുന്നാലോ എണ്ണൽ വീണ്ടും തുടങ്ങും."</string>
     <string name="meeting_backup">"Android പരിശോധനയ്ക്ക് അയയ്ക്കാത്ത കോളുകൾക്കായി ഫോൺ സൈലന്റിൽ വയ്ക്കുക."</string>
     <string name="meeting_empty">"VIP ആരുമില്ല. പരിശോധിച്ച കോളുകളൊന്നും മുഴങ്ങില്ല."</string>
     <string name="always_hint">"രാവും പകലും"</string>

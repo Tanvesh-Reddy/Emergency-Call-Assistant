@@ -13,12 +13,13 @@ import javax.crypto.SecretKey;
 /** Single owner, called serially from a worker. Never persist a telephone number or active call. */
 final class DailyCalls {
     // Version, local epoch day, boot count, row count, rows, checksum.
-    static final int MAX_BYTES = 24 + RepeatCalls.MAX_CALLERS * (32 + 1 + Policy.MAX_MISSES * Long.BYTES);
-    private static final int VERSION = 1;
+    static final int MAX_BYTES = 24 + RepeatCalls.MAX_CALLERS * (32 + 1 + (Policy.MAX_MISSES + 1) * Long.BYTES);
+    // Version 2 adds the latest call time for an already-used Meeting exception.
+    private static final int VERSION = 2;
     private final Path file, temp;
     private final int boot;
     private final Mac mac;
-    private final LinkedHashMap<String, ArrayDeque<Long>> rows = new LinkedHashMap<>();
+    private final LinkedHashMap<String, RepeatCalls.History> rows = new LinkedHashMap<>();
     private final RepeatCalls engine;
     private LocalDate day;
     private final boolean bridge;
@@ -75,10 +76,10 @@ final class DailyCalls {
         return alert;
     }
 
-    void watchForAnswer(long id, String number, LocalDate today, long now) {
+    void watchForAnswer(long id, String number, LocalDate today, long now) throws IOException {
         advance(today);
         String token = Base64.getEncoder().encodeToString(mac.doFinal(number.getBytes(StandardCharsets.UTF_8)));
-        engine.watchForAnswer(id, token, now);
+        if (engine.watchForAnswer(id, token, now)) save();
     }
 
     void finish(long id, RepeatCalls.Outcome outcome, LocalDate today, long now) throws IOException {
@@ -95,7 +96,7 @@ final class DailyCalls {
 
     long nextExpiry() {
         long next = Long.MAX_VALUE;
-        for (ArrayDeque<Long> times : rows.values()) next = Math.min(next, times.getFirst() + window);
+        for (RepeatCalls.History row : rows.values()) next = Math.min(next, row.oldest() + window);
         return next;
     }
 
@@ -116,10 +117,12 @@ final class DailyCalls {
         out.writeLong(day.toEpochDay());
         out.writeInt(boot);
         out.writeInt(rows.size());
-        for (Map.Entry<String, ArrayDeque<Long>> row : rows.entrySet()) {
+        for (Map.Entry<String, RepeatCalls.History> row : rows.entrySet()) {
             out.write(Base64.getDecoder().decode(row.getKey()));
-            out.writeByte(row.getValue().size());
-            for (long time : row.getValue()) out.writeLong(time);
+            RepeatCalls.History history = row.getValue();
+            out.writeLong(history.lastCallAfterTrigger);
+            out.writeByte(history.misses.size());
+            for (long time : history.misses) out.writeLong(time);
         }
         CRC32 checksum = new CRC32();
         checksum.update(bytes.toByteArray());
@@ -140,22 +143,26 @@ final class DailyCalls {
         checksum.update(bytes, 0, bytes.length - 4);
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
         try {
-            if (in.readInt() != VERSION || !compatible(in.readLong(), day) || in.readInt() != boot)
-                return false;
+            int version = in.readInt();
+            if ((version != 1 && version != VERSION) || !compatible(in.readLong(), day)
+                    || in.readInt() != boot) return false;
             int count = in.readInt();
             if (count < 1 || count > RepeatCalls.MAX_CALLERS) return false;
             for (int i = 0; i < count; i++) {
                 byte[] token = new byte[32];
                 in.readFully(token);
+                RepeatCalls.History row = new RepeatCalls.History();
+                if (version >= 2) row.lastCallAfterTrigger = in.readLong();
+                if (row.lastCallAfterTrigger < -1 || row.lastCallAfterTrigger > now) return false;
                 int n = in.readUnsignedByte();
-                if (n < 1 || n > Policy.MAX_MISSES) return false;
-                ArrayDeque<Long> times = new ArrayDeque<>();
+                if ((n == 0 && !row.meetingUsed()) || n > Policy.MAX_MISSES) return false;
+                ArrayDeque<Long> times = row.misses;
                 for (int j = 0; j < n; j++) {
                     long time = in.readLong();
                     if (time < 0 || time > now || (j > 0 && time < times.getLast())) return false;
                     times.addLast(time);
                 }
-                rows.put(Base64.getEncoder().encodeToString(token), times);
+                rows.put(Base64.getEncoder().encodeToString(token), row);
             }
             return rows.size() == count && in.readInt() == (int) checksum.getValue() && in.available() == 0;
         } catch (EOFException truncated) {

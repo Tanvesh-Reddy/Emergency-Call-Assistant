@@ -95,7 +95,7 @@
     <string name="add_block">"+ ಸ್ಪ್ಯಾಮ್ ಎಂದು ಗುರುತಿಸಿ"</string>
     <string name="only_vip">"VIP ಕರೆಗಳಿಗೆ ಮಾತ್ರ ಎಚ್ಚರಿಕೆ"</string>
     <string name="meeting_hint">"VIP ಯ 5ನೇ ಕರೆ ಮಾತ್ರ ರಿಂಗ್ ಆಗುತ್ತದೆ"</string>
-    <string name="meeting_info">"15 ನಿಮಿಷಗಳಲ್ಲಿ ಒಂದೇ VIP ಯ ನಾಲ್ಕು ಕರೆಗಳು ತಪ್ಪಿದರೆ 5ನೇ ಕರೆ ಮಾತ್ರ ರಿಂಗ್ ಆಗುತ್ತದೆ. ಪರಿಶೀಲಿಸಿದ ಇತರ ಕರೆಗಳು ಸದ್ದು ಮಾಡುವುದಿಲ್ಲ."</string>
+    <string name="meeting_info">"15 ನಿಮಿಷಗಳಲ್ಲಿ ಒಂದೇ VIP ಯ 5ನೇ ಕರೆ ಮಾತ್ರ ರಿಂಗ್ ಆಗುತ್ತದೆ. ನೀವು ಕರೆ ಸ್ವೀಕರಿಸಿದರೆ ಅಥವಾ ಆ VIP ಯಿಂದ 15 ನಿಮಿಷ ಕರೆ ಬರದಿದ್ದರೆ ಎಣಿಕೆ ಮತ್ತೆ ಆರಂಭವಾಗುತ್ತದೆ."</string>
     <string name="meeting_backup">"Android ಪರಿಶೀಲನೆಗೆ ಕಳುಹಿಸದ ಕರೆಗಳಿಗಾಗಿ ಫೋನ್ ಸೈಲೆಂಟ್‌ನಲ್ಲಿಡಿ."</string>
     <string name="meeting_empty">"VIP ಗಳಿಲ್ಲ. ಪರಿಶೀಲಿಸಿದ ಯಾವುದೇ ಕರೆಯೂ ರಿಂಗ್ ಆಗುವುದಿಲ್ಲ."</string>
     <string name="always_hint">"ಹಗಲು ರಾತ್ರಿ"</string>
