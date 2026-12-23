@@ -4,13 +4,13 @@ The [Android app](../app) uses the Java engine locally. See the [device test pla
 
 ## Background monitoring
 
-Android binds the caller ID and spam service for eligible calls. Screening immediately allows each incoming call, then passes its number to the running monitor. Outgoing calls are ignored. The usual Phone app handles all call controls. No dialer role, call log, answering permission or network is needed.
+Android binds the caller ID and spam service for eligible calls. Screening immediately allows each incoming call, then passes its number to the running monitor. With Meeting active and monitoring ready, the response also requests silence via setSilenceCall(true), including for calls without a usable number. This keeps the call answerable. Outgoing calls are ignored. The usual Phone app handles all call controls. No dialer role, call log, answering permission or network is needed.
 
 Turning on protection starts a foreground service with a visible notification and stop control. A protected phone-state broadcast tracks call changes. While a screened call is pending, the service also checks state for ringing every 250 ms for up to three seconds. This shorter window reduces stale caller matches. A longer delay can cause an eligible call to be skipped. While ringing it checks every 750 ms in case a broadcast is lost. A two-minute safety timeout ends the session. There is no periodic phone-state polling between calls. A sticky service restart and a boot receiver can resume monitoring when opted in. Android or device power management may delay or stop it.
 
 ## Rules
 
-The current attempt counts along with unanswered calls from the same number in the previous 15 minutes. Each timestamp expires separately at the exact cutoff. Eligible misses count in normal, vibrate and silent modes. Only silent mode can start extra live audio. An observed answer clears the matched caller’s prior misses even if the current attempt is excluded by a rule. Filtered misses do not increase the count. A transition from ringing directly to idle counts as unanswered and may include a deliberate decline. The companion cannot distinguish these reliably. Unconfirmed events and known overlaps are skipped. Phone state is shared across SIMs and calls, so missed events, simultaneous calls and call waiting can affect counting.
+The current attempt counts along with unanswered calls from the same number in the previous 15 minutes. Each timestamp expires separately at the exact cutoff. Eligible misses count in normal, vibrate and silent modes. Outside Meeting, only silent mode can start extra live audio. An observed answer clears the matched caller’s prior misses even if the current attempt is excluded by a rule. Filtered misses do not increase the count. A transition from ringing directly to idle counts as unanswered and may include a deliberate decline. The companion cannot distinguish these reliably. Unconfirmed events and known overlaps are skipped. Phone state is shared across SIMs and calls, so missed events, simultaneous calls and call waiting can affect counting.
 
 Android screening does not identify the receiving SIM. Local numbers use the default SIM, network or device region. Use international numbers for VIPs and exclusions, especially when using SIMs from different countries. The same normalized caller shares one counter across SIMs.
 
@@ -19,13 +19,15 @@ Android screening does not identify the receiving SIM. Local numbers use the def
 | Always on | All eligible callers | 3 / 5 |
 | Sleep | Selected start days, initially every day from 22:00 to 07:00 local time | 3 / 5 |
 | Study | VIPs only | First call gets full alert |
-| Meeting | All eligible callers | 5 / 7 |
+| Meeting | VIPs only | No brief sound. Full alert on call 5 only. |
 
-VIPs receive a full alert on their first eligible call in the active schedule. Local spam exclusions and failed carrier verification suppress extra alerts. Verification depends on the carrier. Call Assistant has no access to Android’s blocked list. Private numbers and calls without a usable identity are excluded. Without Contacts access, Android may skip saved callers, including VIPs. If unsaved numbers are disabled, only verified local contact matches and reported VIPs qualify.
+In Meeting the app plays the selected tone only when the same VIP has exactly four prior eligible misses in the rolling window. This works in normal, vibrate and silent ringer modes. The phone keeps its global settings. The app cannot silence calls that Android skips. Switching into or out of Meeting cancels pending and playing alerts while retaining completed misses.
+
+In other modes VIPs receive a full alert on their first eligible call in the active schedule. Local spam exclusions and failed carrier verification suppress extra alerts. Verification depends on the carrier. Call Assistant has no access to Android’s blocked list. Private numbers and calls without a usable identity are excluded. Without Contacts access, Android may skip saved callers, including VIPs. If unsaved numbers are disabled, only verified local contact matches and reported VIPs qualify.
 
 An overnight Sleep interval belongs to its start day. Custom thresholds override the ordinary thresholds for a single caller. All filters still apply. A number has at most one saved rule across VIPs, exclusions and custom thresholds. A 30-minute mute from the notification silences the current alert and filters subsequent attempts for the same identifier. The app never rejects calls.
 
-The brief threshold can be 2–7, the full threshold 3–8 and always greater. Meeting adds two to each. Brief alerts stop after ten seconds or sooner if the call stops ringing. Full alerts continue while ringing within the session timeout. Audio uses the media output only after test confirmation and explicit activation, in silent mode. It leaves system settings untouched and skips playback with zero media volume or an active interruption filter. Headphones, Bluetooth and Android audio policy can affect audibility.
+The brief threshold can be 2–7, the full threshold 3–8 and always greater. Meeting ignores these thresholds. Brief alerts stop after ten seconds or sooner if the call stops ringing. Full alerts continue while ringing within the session timeout. Audio uses the media output only after test confirmation and explicit activation. It leaves system settings untouched and skips playback with zero media volume or an active interruption filter. Headphones, Bluetooth and Android audio policy can affect audibility.
 
 ## Alert audio
 

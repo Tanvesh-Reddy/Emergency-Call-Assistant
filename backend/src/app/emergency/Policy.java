@@ -14,9 +14,8 @@ public final class Policy {
                 || start >= 1440 || end >= 1440 || start == end || mode == null)
             throw new IllegalArgumentException("Invalid protection rules");
         this.mode = mode;
-        int extra = mode == Mode.MEETING ? 2 : 0;
-        this.brief = brief + extra;
-        this.full = full + extra;
+        this.brief = brief;
+        this.full = full;
         this.start = start;
         this.end = end;
         this.unsaved = unsaved;
@@ -27,11 +26,18 @@ public final class Policy {
         return start < end ? minute >= start && minute < end : minute >= start || minute < end;
     }
 
+    boolean vipOnly() {
+        return mode == Mode.STUDY || mode == Mode.MEETING;
+    }
+
     boolean admits(int minute, boolean vip, boolean saved, boolean spamOrBlocked) {
-        return active(minute) && !spamOrBlocked && (vip || (mode != Mode.STUDY && (unsaved || saved)));
+        return active(minute) && !spamOrBlocked && (vip || (!vipOnly() && (unsaved || saved)));
     }
 
     RepeatCalls.Alert decide(int attempt, boolean vip) {
+        // Meeting has one exception, independent of user and per-caller thresholds.
+        if (mode == Mode.MEETING)
+            return vip && attempt == 5 ? RepeatCalls.Alert.UNTIL_CALL_END : RepeatCalls.Alert.NONE;
         if (vip || attempt >= full) return RepeatCalls.Alert.UNTIL_CALL_END;
         return attempt >= brief ? RepeatCalls.Alert.SHORT : RepeatCalls.Alert.NONE;
     }

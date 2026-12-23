@@ -86,6 +86,9 @@ public class BackgroundTest {
         drain();
     }
     private void screen(long time, String number) throws Exception {
+        screen(time, number, false);
+    }
+    private void screen(long time, String number, boolean quiet) throws Exception {
         Call.Details call = Shadow.newInstanceOf(Call.Details.class);
         ReflectionHelpers.setField(call,"mHandle", Uri.fromParts("tel",number,null));
         ReflectionHelpers.setField(call,"mCallDirection",Call.Details.DIRECTION_INCOMING);
@@ -96,7 +99,7 @@ public class BackgroundTest {
                 shadow.getLastRespondToCallInput().get().getCallResponse();
         assertFalse(response.getDisallowCall());
         assertFalse(response.getRejectCall());
-        assertFalse(response.getSilenceCall());
+        assertEquals(quiet, response.getSilenceCall());
         drain();
     }
     private void ring() throws Exception {
@@ -474,5 +477,87 @@ public class BackgroundTest {
         assertTrue(app.sound.playing());
         screen(next,"+12025550128");
         assertFalse(app.sound.playing());
+    }
+
+    private void meetingCall(String caller, boolean expected) throws Exception {
+        screen(++next, caller, true);
+        state(CALL_STATE_RINGING);
+        assertEquals("Call " + next, expected, app.sound.playing());
+        if (expected) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11));
+            assertTrue("Meeting uses full sound", app.sound.playing());
+        }
+        state(CALL_STATE_IDLE);
+        assertFalse(app.sound.playing());
+    }
+
+    @Test public void meetingSilencesOrdinaryAndCustomCallsEvenWithRingerOn() throws Exception {
+        app.selectMode(Policy.Mode.MEETING);
+        app.prefs.edit().putBoolean("diagnostics",true).apply();
+        AudioManager audio = app.getSystemService(AudioManager.class);
+        audio.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
+        for (int i=0; i<8; i++) meetingCall(NUMBER,false);
+        assertEquals(app.text(R.string.meeting_hint),app.lastDecision());
+        app.add("custom",NUMBER,"Caller",2,3,() -> {});
+        drain();
+        for (int i=0; i<6; i++) meetingCall(NUMBER,false);
+        meetingCall("unknown",false);
+        assertEquals(0,app.today());
+        assertEquals(AudioManager.RINGER_MODE_NORMAL,audio.getRingerMode());
+        app.selectMode(Policy.Mode.ALWAYS);
+        screen(++next,NUMBER,false);
+    }
+
+    @Test public void meetingOnlyFifthForSameVipAcrossRingerSettings() throws Exception {
+        String other = "+12025550128";
+        app.add("vip",NUMBER,"One",() -> {});
+        app.add("vip",other,"Two",() -> {});
+        drain();
+        app.prefs.edit().putInt("short",2).putInt("full",3).apply();
+        app.selectMode(Policy.Mode.MEETING);
+        AudioManager audio = app.getSystemService(AudioManager.class);
+        for (int mode : new int[]{AudioManager.RINGER_MODE_NORMAL, AudioManager.RINGER_MODE_SILENT,
+                AudioManager.RINGER_MODE_VIBRATE}) {
+            audio.setRingerMode(mode);
+            for (int i=1;i<=7;i++) {
+                if (i==4) meetingCall(other,false);
+                meetingCall(NUMBER,i==5);
+            }
+            assertEquals(mode,audio.getRingerMode());
+            screen(++next,NUMBER,true);
+            state(CALL_STATE_RINGING);
+            assertFalse(app.sound.playing());
+            state(CALL_STATE_OFFHOOK);
+            state(CALL_STATE_IDLE);
+        }
+        assertEquals(3,app.today());
+    }
+
+    @Test public void meetingHonorsDoNotDisturbAndProtectionSwitch() throws Exception {
+        app.add("vip",NUMBER,"One",() -> {});
+        drain();
+        app.selectMode(Policy.Mode.MEETING);
+        for (int i=1; i<5; i++) meetingCall(NUMBER,false);
+        app.notifications().setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE);
+        meetingCall(NUMBER,false);
+        app.notifications().setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
+        meetingCall(NUMBER,false);
+        app.disableProtection();
+        screen(++next,NUMBER,false);
+        assertEquals(0,app.today());
+    }
+
+    @Test public void switchingIntoMeetingCancelsPriorVipSound() throws Exception {
+        app.add("vip",NUMBER,"One",() -> {});
+        drain();
+        ring();
+        assertTrue(app.sound.playing());
+        app.selectMode(Policy.Mode.MEETING);
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        meetingCall(NUMBER,false);
+        app.selectMode(Policy.Mode.STUDY);
+        ring();
+        assertTrue(app.sound.playing());
     }
 }

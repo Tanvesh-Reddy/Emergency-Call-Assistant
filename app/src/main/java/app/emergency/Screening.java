@@ -6,13 +6,15 @@ import android.telecom.Call;
 import android.telecom.CallScreeningService;
 import android.telecom.Connection;
 
-/** Android binds this component on demand. It never rejects, silences or redirects the call. */
+/** Android binds this component on demand. All calls stay answerable in the Phone app. */
 public final class Screening extends CallScreeningService {
     @Override public void onScreenCall(Call.Details details) {
         if (details.getCallDirection() != Call.Details.DIRECTION_INCOMING) return;
-        // Answer Telecom before contact lookup, disk I/O or audio work.
-        respondToCall(details, new CallResponse.Builder().build());
         Assistant app = (Assistant) getApplication();
+        // Silence the native ringtone before doing any lookup. Only the monitor can
+        // play the fifth-call exception after matching a VIP and confirming ringing.
+        boolean quiet = app.enabled() && app.monitor != null && app.meeting() && app.accessReady();
+        respondToCall(details, new CallResponse.Builder().setSilenceCall(quiet).build());
         if (!app.enabled()) return;
         if (app.monitor == null) {
             app.note(R.string.missing_monitor);

@@ -153,7 +153,8 @@ public final class Main extends Screen {
         boolean on = app.enabled();
         boolean active = app.scheduled(policy, java.time.LocalDateTime.now());
         boolean waiting = on && app.monitor == null;
-        boolean ready = on && !waiting && issue == null && active && app.silent();
+        boolean meeting = policy.mode == Policy.Mode.MEETING;
+        boolean ready = on && !waiting && issue == null && active && (meeting || app.silent());
         LinearLayout hero = stack();
         hero.setBackground(new Scene(palette,false,dp(24)));
         hero.setMinimumHeight(dp(184));
@@ -170,8 +171,9 @@ public final class Main extends Screen {
         tintSwitch(toggle,true);
         top.addView(toggle);
         toggle.setOnCheckedChangeListener((v, value) -> {
-            if (value && issue != null) {
-                app.toast(issue);
+            String blocker = value ? app.activationIssue() : null;
+            if (blocker != null) {
+                app.toast(blocker);
                 if (policy.mode == Policy.Mode.STUDY && app.entries("vip").isEmpty()) go(2);
                 else if (p.getBoolean("fault", false)) go(3);
                 else draw();
@@ -184,6 +186,8 @@ public final class Main extends Screen {
         String message = waiting ? getString(R.string.restart_monitor) :
                 issue != null ? issue : !on ? getString(R.string.service_hint) :
                 !active ? getString(R.string.schedule) + "  ·  " + description(policy) :
+                meeting ? getString(!app.silent() ? R.string.meeting_backup :
+                        app.entries("vip").isEmpty() ? R.string.meeting_empty : R.string.meeting_hint) :
                 getString(ready ? R.string.ready_silent : R.string.silent_hint);
         LinearLayout copy = row(hero);
         flex(text(copy,message,14,0xfff2f5ff,false)).setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
@@ -212,22 +216,23 @@ public final class Main extends Screen {
         section(getString(R.string.mode));
         choices(NAMES,new int[]{R.drawable.ic_protect,R.drawable.ic_moon,R.drawable.ic_book,R.drawable.ic_case},
                 policy.mode.ordinal(), index -> {
-                    p.edit().putInt("mode",index).apply();
+                    app.selectMode(Policy.Mode.values()[index]);
                     draw();
                 });
         gap(root,10);
         LinearLayout caption = row(root);
         glyph(caption,R.drawable.ic_time,inkColor(MUTED),15);
         gap(caption,6);
-        flex(text(caption,description(policy),13,MUTED,false));
+        flex(text(caption,meeting ? getString(R.string.meeting_info) : description(policy),13,MUTED,false));
         gap(root,13);
         section(getString(R.string.alert_settings));
         LinearLayout options = card(WHITE);
         pad(options,15,12);
-        link(options, getString(R.string.rules), policy.mode == Policy.Mode.STUDY ? getString(R.string.first_vip) :
+        link(options, getString(R.string.rules), meeting ? getString(R.string.meeting_hint) :
+                policy.mode == Policy.Mode.STUDY ? getString(R.string.first_vip) :
                 getString(R.string.rule_summary, policy.brief, policy.full), 1,R.drawable.ic_rules,inkColor(accent));
         divider(options);
-        link(options, getString(R.string.tone), getString(R.string.sound_summary,app.sound.displayName()),
+        link(options, getString(R.string.tone), meeting ? app.sound.displayName() : getString(R.string.sound_summary,app.sound.displayName()),
                 4,R.drawable.ic_audio,dark ? 0xff71d8c6 : 0xff008578);
         divider(options);
         link(options, getString(R.string.contacts), getString(R.string.people_summary,
@@ -409,11 +414,20 @@ public final class Main extends Screen {
         int first = p.getInt("short", 3), full = p.getInt("full", 5);
         Policy policy = app.policy();
         LinearLayout box = card(WHITE);
-        threshold(box, "short", getString(R.string.short_ring), first, 2, full-1);
-        gap(box, 10);
-        threshold(box, "full", getString(R.string.full_ring), full, first+1, 8);
-        gap(box, 14);
-        text(box, getString(R.string.rules_hint), 14, MUTED, false);
+        if (policy.mode == Policy.Mode.MEETING) {
+            text(box, getString(R.string.meeting_hint), 17, INK, true);
+            gap(box, 10);
+            text(box, getString(R.string.meeting_info), 14, MUTED, false);
+            gap(box, 10);
+            text(box, getString(R.string.meeting_backup), 14, MUTED, false);
+            button(box, getString(R.string.vip), pale, () -> go(2));
+        } else {
+            threshold(box, "short", getString(R.string.short_ring), first, 2, full-1);
+            gap(box, 10);
+            threshold(box, "full", getString(R.string.full_ring), full, first+1, 8);
+            gap(box, 14);
+            text(box, getString(R.string.rules_hint), 14, MUTED, false);
+        }
         divider(box);
         setting(box, "gradual", getString(R.string.gradual), getString(R.string.gradual_hint), true);
         section(getString(R.string.schedule));
@@ -672,7 +686,7 @@ public final class Main extends Screen {
         gap(box, 12);
         button(box, live ? getString(R.string.stop) : getString(R.string.start), pale, () -> {
             if (live) app.disableProtection();
-            else if (app.protectionIssue() != null) app.toast(app.protectionIssue());
+            else if (app.activationIssue() != null) app.toast(app.activationIssue());
             else app.startProtection();
         });
 

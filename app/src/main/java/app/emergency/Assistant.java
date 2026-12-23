@@ -161,7 +161,13 @@ public class Assistant extends Application {
     boolean contactsEnabled() {
         return prefs.getBoolean("useContacts", true) && allowed(Manifest.permission.READ_CONTACTS);
     }
-    String protectionIssue() {
+    String protectionIssue() { return protectionIssue(false); }
+
+    // Meeting can still quiet screened calls when media playback is unavailable.
+    // Keep the warning visible so the user knows the VIP exception may be inaudible.
+    String activationIssue() { return protectionIssue(meeting()); }
+
+    private String protectionIssue(boolean allowMutedAudio) {
         if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) return text(R.string.no_calls);
         if (!notified()) return text(R.string.grant_notifications);
         if (!allowed(Manifest.permission.READ_PHONE_STATE)) return text(R.string.grant_phone);
@@ -169,8 +175,21 @@ public class Assistant extends Application {
         if (!prefs.getBoolean("heard", false)) return text(R.string.confirm_audio);
         if (prefs.getBoolean("fault", false)) return text(R.string.storage_issue);
         if (policy().mode == Policy.Mode.STUDY && entries("vip").isEmpty()) return text(R.string.need_vip);
-        return soundIssue();
+        return allowMutedAudio ? null : soundIssue();
     }
+    boolean meeting() { return prefs.getInt("mode", 0) == Policy.Mode.MEETING.ordinal(); }
+
+    void selectMode(Policy.Mode mode) {
+        if (mode == policy().mode) return;
+        boolean meetingChanged = meeting() != (mode == Policy.Mode.MEETING);
+        prefs.edit().putInt("mode", mode.ordinal()).apply();
+        if (monitor != null && meetingChanged) {
+            // Discard any pending decision or active sound from the previous mode.
+            monitor.cancelSession();
+            monitor.updateNotice();
+        }
+    }
+
     Policy policy() {
         return new Policy(Policy.Mode.values()[prefs.getInt("mode", 0)],
                 prefs.getInt("short", 3), prefs.getInt("full", 5),
@@ -368,17 +387,19 @@ public class Assistant extends Application {
                 if (key == null) why = R.string.unknown_number;
                 else {
                     boolean vip = contains("vip",key);
-                    Policy rules = thresholds(key, base);
+                    Policy rules = base.vipOnly() ? base : thresholds(key, base);
                     if (contains("block", key)) why = R.string.excluded;
                     else if (muted(key)) why = R.string.muted;
                     else if (!scheduled(rules, now)) why = R.string.off_schedule;
-                    else if (rules.mode == Policy.Mode.STUDY && !vip) why = R.string.only_study;
+                    else if (rules.vipOnly() && !vip)
+                        why = rules.mode == Policy.Mode.MEETING ? R.string.meeting_hint : R.string.only_study;
                     else if (!rules.unsaved && !vip && !saved(number)) why = R.string.need_contact;
                     else why = 0;
                     if (why != 0) history().watchForAnswer(id, number);
                     else {
                         alert = history().ringing(id,number,rules,vip);
-                        if (alert == RepeatCalls.Alert.NONE) why = R.string.waiting;
+                        if (alert == RepeatCalls.Alert.NONE)
+                            why = rules.mode == Policy.Mode.MEETING ? R.string.meeting_hint : R.string.waiting;
                     }
                 }
                 final int explanation = why;

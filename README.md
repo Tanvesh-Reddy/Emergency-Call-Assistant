@@ -1,13 +1,30 @@
 # Emergency-Call-Assistant
 Have you ever experienced a situation in which your phone is silent while sleeping and your phone gets blowed by calls which were actually important and you couldn't attend them . This becomes really risky when the call is something important . In order to prevent the situation from coming I'm building this app
 
-## Android test build 0.8
+## Android test build 0.9
 
-[Get the Android 10+ test APK](testing/CallAssistant-0.8-test.apk) · [Test on a phone](TESTING.md) · [Rules and private storage](backend/README.md)
+[Get the Android 10+ test APK](testing/CallAssistant-0.9-test.apk) · [Test on a phone](TESTING.md) · [Rules and private storage](backend/README.md)
 
 **Keep your regular Phone app.** Call Assistant uses Android's separate **Caller ID & spam** role to notice incoming calls while the dashboard is closed. Your usual Phone app makes and answers calls. Android allows a single screening app, so choosing Call Assistant can replace a spam filter. Call Assistant allows calls through.
 
-**If you installed v0.3 or another dialer build**, restore your usual Phone app in Settings → Apps → Default apps → Phone app before updating. Launch v0.8 to review access and switch protection on again.
+**If you installed v0.3 or another dialer build**, restore your usual Phone app in Settings → Apps → Default apps → Phone app before updating. Launch v0.9 to review access and switch protection on again.
+
+### Meeting mode
+
+With **Protection** running, choose **Meeting**. Under **Emergency contacts → VIP contacts**, add anyone who should be able to ring on their fifth call. Your usual Phone app still shows the incoming call and lets you answer.
+
+| Calls Android sends for screening | Sound |
+| --- | --- |
+| Same VIP, calls 1–4 within 15 minutes | Silent |
+| Same VIP, call 5 after four eligible misses | Full alert while ringing |
+| Same VIP, calls 6 and above in that window | Silent |
+| Anyone else, including callers with custom thresholds | Silent |
+
+Each number has its own rolling 15-minute count. Answering resets that number. The usual thresholds stay saved for other modes. With no VIPs, every screened call stays quiet.
+
+**Keep your phone on silent as a backup.** Android can skip calls, including saved contacts without Contacts permission. Grant Contacts for saved VIPs. Meeting asks Android to silence each screened call without changing the system ringer. The fifth-call sound uses media volume and respects Do Not Disturb and temporary mutes. Check the monitor before use.
+
+<img src="testing/meeting.png" width="275" alt="Meeting mode dashboard"> <img src="testing/meeting-rules.png" width="275" alt="Meeting rules with shortcut to VIP contacts">
 
 ### Make it yours
 
@@ -56,7 +73,7 @@ The home screen widget shows the saved protection switch. Tap its text to check 
 
 ### When it rings
 
-In silent mode, the third and fourth eligible calls from the same number within 15 minutes get up to ten seconds of sound. From the fifth call the sound continues while ringing, until silenced or stopped by the safety timeout. Eligible misses before switching to silent still count. An observed answer clears that caller’s earlier misses, even if the current mode filters the call. Android can report a declined call as unanswered.
+In Always on with default settings and the phone on silent, the third and fourth eligible calls from the same number within 15 minutes get up to ten seconds of sound. From the fifth call the sound continues while ringing, until silenced or stopped by the safety timeout. Eligible misses before switching to silent still count. An observed answer clears that caller’s earlier misses, even if the current mode filters the call. Android can report a declined call as unanswered.
 
 Choose Always on, Sleep, Study or Meeting. In **Ring rules**, select which nights Sleep starts. A Friday evening schedule can continue into Saturday morning. Under **Emergency contacts**, set a caller’s brief and full thresholds, make them a VIP or exclude them. Adding a rule replaces their previous rule.
 
@@ -66,8 +83,8 @@ Preview 12 built-in sounds or import up to ten seconds of a local audio file. Au
 
 ### Build verification
 
-The signed test APK uses Android SDK platform 36, Build Tools 35 and ECJ. It has the same test certificate as v0.7. Local Gradle builds use their own debug keys.
+The signed test APK uses Android SDK platform 36, Build Tools 35 and ECJ. It has the same test certificate as v0.8. Local Gradle builds use their own debug keys.
 
-SHA-256 for v0.8 is `3ffcbc1bdded74a0facdae6924bd3847b6f5a8b277920adc99cb45281623eab4`.
+SHA-256 for v0.9 is `93c08f6e22b38a2169ae169681805e4b635f13a303f583c6ac0f584d4d337244`.
 
-Four Java suites and 205 Robolectric test runs passed. Background and initial permission tests cover simulated Android 10, 13, 14, 15 and 16. Language and appearance tests cover simulated Android 10, 13 and 16. Other UI tests cover simulated Android 14 through 16. Carrier delivery, audible output, widget behavior on real launchers and overnight reliability still need physical testing.
+Four Java suites and 228 Robolectric test runs passed. Background and initial permission tests cover simulated Android 10, 13, 14, 15 and 16. Language and appearance tests cover simulated Android 10, 13 and 16. Other UI tests cover simulated Android 14 through 16. Carrier delivery, audible output, widget behavior on real launchers and overnight reliability still need physical testing.

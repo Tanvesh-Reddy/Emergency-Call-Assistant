@@ -181,13 +181,36 @@ public class ScreenTest {
         assertNotNull(find(a.root, "Protection off"));
     }
 
+    @Test public void meetingCanQuietCallsEvenWithMutedMedia() {
+        Main a = returningUser();
+        Assistant app = a.app;
+        app.prefs.edit().remove("fault").apply();
+        app.getSystemService(android.media.AudioManager.class).setStreamVolume(3,0,0);
+        assertNotNull(app.activationIssue());
+        find(a.root,"Meeting").performClick();
+        assertNull(app.activationIssue());
+        assertEquals(app.text(R.string.muted_media),app.protectionIssue());
+        a.go(5);
+        find(a.root,a.getString(R.string.start)).performClick();
+        assertTrue(app.enabled());
+    }
+
     @Test public void modesAndPages(){
         Main a=returningUser();
         assertNotNull(find(a.root,"Protection off"));
         find(a.root,"Sleep").performClick();
         assertEquals(Policy.Mode.SLEEP,a.app.policy().mode);
         find(a.root,"Meeting").performClick();
-        assertEquals(7,a.app.policy().full);
+        assertEquals(Policy.Mode.MEETING,a.app.policy().mode);
+        assertNotNull(find(a.root,a.getString(R.string.meeting_info)));
+        assertNotNull(find(a.root,a.getString(R.string.meeting_hint)));
+        a.go(1);
+        assertNull(find(a.root,"+"));
+        assertNotNull(find(a.root,a.getString(R.string.meeting_backup)));
+        find(a.root,"VIP contacts").performClick();
+        assertNotNull(find(a.root,a.getString(R.string.vip_hint)));
+        a.go(0);
+        assertEquals(5,a.app.policy().full);
         find(a.root,"Study").performClick();
         assertEquals(Policy.Mode.STUDY,a.app.policy().mode);
         a.go(1);

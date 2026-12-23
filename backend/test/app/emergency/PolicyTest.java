@@ -28,17 +28,39 @@ public class PolicyTest {
         for (Policy.Mode mode : new Policy.Mode[]{ALWAYS, MEETING, SLEEP}) {
             for (int a = 2; a <= 7; a++) for (int b = a + 1; b <= 8; b++) {
                 Policy p = new Policy(mode, a, b, 1320, 420, true);
-                int shift = mode == MEETING ? 2 : 0;
+                if (mode == MEETING) {
+                    check(!p.admits(0,false,true,false));
+                    check(!p.admits(0,false,false,false));
+                    check(p.admits(0,true,false,false));
+                    check(!p.admits(0,true,true,true));
+                    RepeatCalls series = new RepeatCalls();
+                    for (int n = 1; n <= 12; n++) {
+                        check(p.decide(n,false) == NONE);
+                        check(series.ringing(n,"vip",n,p,true) == (n == 5 ? UNTIL_CALL_END : NONE));
+                        series.finish(n,RepeatCalls.Outcome.MISSED,n);
+                    }
+                    continue;
+                }
                 RepeatCalls calls = new RepeatCalls();
                 check(calls.ringing(0, "vip", 0, p, true) == UNTIL_CALL_END);
                 check(calls.ringing(0, "vip", 0, p, true) == NONE);
                 for (int i = 1; i <= 12; i++) {
                     check(calls.ringing(i, "caller", i, p, false) ==
-                            (i >= b + shift ? UNTIL_CALL_END : i >= a + shift ? SHORT : NONE));
+                            (i >= b ? UNTIL_CALL_END : i >= a ? SHORT : NONE));
                     calls.finish(i, RepeatCalls.Outcome.MISSED, i);
                 }
             }
         }
+        Policy meeting = new Policy(MEETING, 2, 3, 0, 1, false);
+        RepeatCalls window = new RepeatCalls();
+        for (int n = 0; n < 4; n++) {
+            check(window.ringing(n,"a",n,meeting,true) == NONE);
+            window.finish(n,RepeatCalls.Outcome.MISSED,n);
+        }
+        check(window.ringing(4,"b",4,meeting,true) == NONE);
+        check(window.ringing(5,"a",RepeatCalls.WINDOW_MS,meeting,true) == NONE);
+        window.finish(5,RepeatCalls.Outcome.ANSWERED,RepeatCalls.WINDOW_MS);
+        check(window.ringing(6,"a",RepeatCalls.WINDOW_MS,meeting,true) == NONE);
         try {
             new Policy(ALWAYS, 5, 5, 100, 120, false);
             throw new AssertionError("Equal thresholds accepted");

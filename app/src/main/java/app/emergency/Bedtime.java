@@ -84,10 +84,10 @@ final class Bedtime {
         boolean speaker = output.equals(screen.getString(R.string.speaker));
         boolean unheard = !app.prefs.getBoolean("probeHeard",true);
         boolean contacts = app.allowed(Manifest.permission.READ_CONTACTS)
-                && (policy.unsaved || app.contactsEnabled() || policy.mode == Policy.Mode.STUDY);
+                && (policy.unsaved || app.contactsEnabled() || policy.vipOnly());
         String summary = !live ? screen.getString(R.string.monitor_off) : issue != null ? screen.getString(R.string.check) :
-                !scheduled ? screen.getString(R.string.outside_sleep) : !app.silent() ? screen.getString(R.string.standby) :
-                unheard || !speaker || app.restricted() || !contacts || app.muteCount() > 0 ? screen.getString(R.string.before_sleep) : screen.getString(R.string.checks_passed);
+                !scheduled ? screen.getString(R.string.outside_sleep) : !app.silent() && !app.meeting() ? screen.getString(R.string.standby) :
+                !app.silent() || unheard || !speaker || app.restricted() || !contacts || app.muteCount() > 0 ? screen.getString(R.string.before_sleep) : screen.getString(R.string.checks_passed);
         LinearLayout hero = screen.card(screen.deep);
         screen.text(hero,summary,25,WHITE,true);
         screen.gap(hero,8);
@@ -106,7 +106,8 @@ final class Bedtime {
         String audioIssue = app.soundIssue();
         int volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
         int maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        item(box,screen.getString(R.string.settings),audioIssue != null ? audioIssue : (app.silent() ? screen.getString(R.string.silent) : screen.getString(R.string.set_silent))
+        item(box,screen.getString(R.string.settings),audioIssue != null ? audioIssue : (app.silent() ? screen.getString(R.string.silent) :
+                        screen.getString(app.meeting() ? R.string.meeting_backup : R.string.set_silent))
                         + "  ·  " + screen.getString(R.string.media) + " " + volume + " / " + maximum,
                 audioIssue == null && app.silent(), this::soundSettings);
         screen.divider(box);

@@ -95,7 +95,7 @@ public final class ProtectionService extends Service {
                 .setContentTitle(audible == PROBE ? app.text(R.string.probe_title) :
                         audible != 0 ? app.text(R.string.alert) : app.text(R.string.live_title))
                 .setContentText(probing ? app.text(R.string.probe_wait) :
-                        app.text(R.string.regular_calls))
+                        app.text(app.meeting() ? R.string.meeting_hint : R.string.regular_calls))
                 .setContentIntent(open).setSmallIcon(R.drawable.shield)
                 .setCategory(Notification.CATEGORY_SERVICE).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOnlyAlertOnce(true).setOngoing(true);
@@ -173,12 +173,17 @@ public final class ProtectionService extends Service {
         timer.postDelayed(verify, attempt.ringing ? 750 : 250);
     }
 
+    private boolean ringerAllowsAlert() {
+        // Telecom already suppressed the native ringtone for a screened Meeting call.
+        return app.meeting() || app.silent();
+    }
+
     private boolean canPlay(Attempt attempt) {
-        return current == attempt && ready() && app.silent() && app.callState() == CALL_STATE_RINGING;
+        return current == attempt && ready() && ringerAllowsAlert() && app.callState() == CALL_STATE_RINGING;
     }
 
     private void play(Attempt attempt, RepeatCalls.Alert alert) {
-        if (!app.silent()) { app.note(R.string.normal_mode); return; }
+        if (!ringerAllowsAlert()) { app.note(R.string.normal_mode); return; }
         if (!canPlay(attempt)) return;
         int issue = app.soundProblem();
         if (issue != 0) { app.note(issue); return; }
