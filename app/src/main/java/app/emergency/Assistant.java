@@ -23,14 +23,21 @@ public class Assistant extends Application {
     final Handler ui = new Handler(Looper.getMainLooper());
     private AndroidCallHistory history;
     Sound sound;
-    ProtectionService monitor;
+    volatile ProtectionService monitor;
+    private volatile boolean storageChecked;
+    private boolean retrying;
+    private int blockedReason;
+    private LocalDate blockedDay;
     int visibleScreens;
     Runnable refresh;
     int generation;
     static final String CHANNEL = "call_protection";
 
     private final SharedPreferences.OnSharedPreferenceChangeListener widgetUpdates = (p, key) -> {
-        if (key == null || key.equals("enabled") || key.equals(Palette.KEY)) worker.post(() -> ProtectionWidget.sync(this));
+        if (key == null || key.equals("enabled") || key.equals(Palette.KEY) || key.equals("mode")
+                || key.equals("fault")) syncWidget();
+        if (monitor != null && ("vip".equals(key) || "unknown".equals(key) || "useContacts".equals(key)))
+            monitor.updateNotice();
     };
 
     @Override public void onCreate() {
@@ -47,9 +54,7 @@ public class Assistant extends Application {
         prefs.registerOnSharedPreferenceChangeListener(widgetUpdates);
         sound = new Sound(this);
         updateChannel();
-        worker.post(() -> {
-            try { history(); } catch (Exception e) { reportError(); }
-        });
+        worker.post(this::checkStorage);
     }
 
     private void updateChannel() {
@@ -113,8 +118,11 @@ public class Assistant extends Application {
         catch (RuntimeException unavailable) { return -1; }
     }
 
+    boolean savingPower() { return getSystemService(PowerManager.class).isPowerSaveMode(); }
+
     String batteryStatus() {
         if (restricted()) return text(R.string.restricted);
+        if (savingPower()) return text(R.string.power_saver);
         return unrestricted() ? text(R.string.unoptimized) : text(R.string.optimized);
     }
 
@@ -136,6 +144,23 @@ public class Assistant extends Application {
         stopService(new Intent(this, ProtectionService.class));
         clear(false, false, this::changed);
         ui.post(this::changed);
+    }
+
+    boolean live() { return enabled() && monitor != null && accessReady(); }
+    void syncWidget() { worker.post(() -> ProtectionWidget.sync(this)); }
+
+    // One anonymous playback warning, kept only for this process and day.
+    void blocked(int issue) {
+        blockedReason = issue;
+        blockedDay = LocalDate.now();
+        note(issue);
+        if (!prefs.getBoolean("diagnostics",false)) changed();
+    }
+    void clearBlocked() { blockedReason = 0; blockedDay = null; }
+    String blockedMessage() {
+        if (!LocalDate.now().equals(blockedDay)) clearBlocked();
+        return blockedReason == 0 ? null : Language.context(this)
+                .getString(R.string.alert_blocked, text(blockedReason));
     }
 
     boolean enabled() { return prefs.getBoolean("enabled", false); }
@@ -208,15 +233,58 @@ public class Assistant extends Application {
 
     static int minute() { return LocalTime.now().toSecondOfDay() / 60; }
 
-    javax.crypto.SecretKey callerKey() throws Exception { return AndroidCallHistory.deviceKey(); }
+    javax.crypto.SecretKey callerKey() throws Exception {
+        // Never silently replace a missing key while saved rules still depend on it.
+        boolean canCreate = prefs.getStringSet("vip", Collections.emptySet()).isEmpty()
+                && prefs.getStringSet("custom", Collections.emptySet()).isEmpty()
+                && prefs.getStringSet("block", Collections.emptySet()).isEmpty();
+        return AndroidCallHistory.deviceKey(canCreate);
+    }
+
+    boolean storageAvailable() { return storageChecked && !prefs.getBoolean("fault",false); }
+
+    void retryStorage() {
+        if (retrying) return;
+        if (callState() != TelephonyManager.CALL_STATE_IDLE) { toast(text(R.string.busy_call)); return; }
+        retrying = true;
+        worker.post(this::checkStorage);
+    }
+
+    private void checkStorage() {
+        try {
+            // Test both the key and private disk access without erasing caller rules or history.
+            token("local storage check");
+            java.nio.file.Path check = getNoBackupFilesDir().toPath().resolve("storage-check.tmp");
+            try { java.nio.file.Files.write(check, new byte[]{1}); }
+            finally { java.nio.file.Files.deleteIfExists(check); }
+            history().checkpoint();
+            prefs.edit().remove("fault").apply();
+            storageChecked = true;
+        } catch (Exception e) {
+            storageChecked = false;
+            prefs.edit().putBoolean("fault", true).apply();
+        }
+        ui.post(() -> {
+            if (retrying) toast(text(storageAvailable() ? R.string.status_ok : R.string.storage_issue));
+            retrying = false;
+            storageChanged();
+        });
+    }
+
+    private void storageChanged() {
+        if (monitor != null) monitor.updateNotice();
+        syncWidget();
+        changed();
+    }
 
     private AndroidCallHistory history() throws Exception {
         if (history == null) history = new AndroidCallHistory(this, callerKey(), bridge(), failure -> reportError());
         return history;
     }
     void reportError() {
+        storageChecked = false;
         prefs.edit().putBoolean("fault", true).apply();
-        ui.post(this::changed);
+        ui.post(this::storageChanged);
     }
     void changed() { if (refresh != null) refresh.run(); }
 
@@ -229,7 +297,8 @@ public class Assistant extends Application {
         sound.stop();
         if (all) prefs.edit().clear().putBoolean("companion", true).putBoolean("enabled",false).apply();
         if (resetTotals) prefs.edit().remove("count").remove("date").remove("probe").remove("probeTime")
-                .remove("probeHeard").apply();
+                .remove("probeHeard").remove("probeRoute").remove("probeVolume").remove("probeTone").apply();
+        clearBlocked();
         forgetDecision();
         mutes.clear();
         worker.post(() -> {
@@ -242,9 +311,8 @@ public class Assistant extends Application {
                 java.nio.file.Path root = getNoBackupFilesDir().toPath();
                 java.nio.file.Files.deleteIfExists(root.resolve("repeat-calls.bin"));
                 java.nio.file.Files.deleteIfExists(root.resolve("repeat-calls.tmp"));
-                history();
-                prefs.edit().remove("fault").apply();
-                ui.post(done);
+                checkStorage();
+                if (storageAvailable()) ui.post(done);
             } catch (Exception e) { reportError(); }
         });
     }
@@ -375,6 +443,7 @@ public class Assistant extends Application {
     interface Decision { void receive(String key, RepeatCalls.Alert alert, int reason); }
 
     void evaluate(long id, String raw, Decision answer) {
+        if (!storageAvailable()) { note(R.string.storage_issue); return; }
         Policy base = policy();
         LocalDateTime now = LocalDateTime.now();
         int epoch = generation;

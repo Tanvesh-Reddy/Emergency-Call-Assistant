@@ -15,6 +15,8 @@ import static android.telephony.TelephonyManager.*;
  */
 public final class ProtectionService extends Service {
     private static final int NOTICE = 408;
+    private static final long MATCH_MS = 4_000L;
+    private ReadinessWatch watch;
     private static final long PROBE = -3;
     private static final AtomicLong IDS = new AtomicLong(SystemClock.elapsedRealtimeNanos());
     private final Handler timer = new Handler(Looper.getMainLooper());
@@ -42,8 +44,23 @@ public final class ProtectionService extends Service {
                 app.sound.stop(-1);
                 app.sound.stop(-2);
             }
+            String reported = event.getStringExtra(EXTRA_STATE);
+            // An IDLE broadcast differs from polling IDLE while Telecom is still
+            // connecting. Never transfer a pending number across a terminal event.
+            if (current != null && !current.ringing && (EXTRA_STATE_IDLE.equals(reported)
+                    || EXTRA_STATE_OFFHOOK.equals(reported)
+                    || (reported == null && state == CALL_STATE_IDLE))) {
+                cancelPendingMatch();
+                return;
+            }
+            if (current != null && current.ringing && EXTRA_STATE_IDLE.equals(reported)
+                    && state == CALL_STATE_RINGING) {
+                finish(RepeatCalls.Outcome.UNKNOWN);
+                app.note(R.string.overlap);
+                return;
+            }
             // A short answer may already be over by the time this broadcast arrives.
-            if (current != null && current.ringing && EXTRA_STATE_OFFHOOK.equals(event.getStringExtra(EXTRA_STATE))) {
+            if (current != null && current.ringing && EXTRA_STATE_OFFHOOK.equals(reported)) {
                 finish(RepeatCalls.Outcome.ANSWERED);
                 return;
             }
@@ -69,6 +86,11 @@ public final class ProtectionService extends Service {
                 registered = true;
             }
             app.monitor = this;
+            if (watch == null) {
+                watch = new ReadinessWatch(app, this::refreshStatus);
+                watch.start();
+            }
+            app.syncWidget();
             app.ui.post(app::changed);
             return START_STICKY;
         } catch (RuntimeException denied) {
@@ -76,6 +98,14 @@ public final class ProtectionService extends Service {
             shutDown();
             return START_NOT_STICKY;
         }
+    }
+
+    private void refreshStatus() {
+        if (!registered || app.monitor != this || !app.enabled()) return;
+        if (!app.accessReady()) { shutDown(); return; }
+        updateNotice();
+        app.syncWidget();
+        app.changed();
     }
 
     private boolean ready() {
@@ -91,11 +121,13 @@ public final class ProtectionService extends Service {
     private Notification notification() {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Main.class),
                 PendingIntent.FLAG_IMMUTABLE);
+        String warning = probing || audible != 0 ? null : new Readiness(app).warning();
         Notification.Builder note = new Notification.Builder(this, Assistant.CHANNEL)
                 .setContentTitle(audible == PROBE ? app.text(R.string.probe_title) :
-                        audible != 0 ? app.text(R.string.alert) : app.text(R.string.live_title))
+                        audible != 0 ? app.text(R.string.alert) :
+                        app.text(warning != null ? R.string.check : R.string.live_title))
                 .setContentText(probing ? app.text(R.string.probe_wait) :
-                        app.text(app.meeting() ? R.string.meeting_hint : R.string.regular_calls))
+                        warning != null ? warning : app.text(app.meeting() ? R.string.meeting_hint : R.string.regular_calls))
                 .setContentIntent(open).setSmallIcon(R.drawable.shield)
                 .setCategory(Notification.CATEGORY_SERVICE).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOnlyAlertOnce(true).setOngoing(true);
@@ -114,6 +146,12 @@ public final class ProtectionService extends Service {
 
     void updateNotice() {
         if (registered && app.notified()) app.notifications().notify(NOTICE, notification());
+    }
+
+    void cancelPendingMatch() {
+        if (current == null || current.ringing) return;
+        finish(RepeatCalls.Outcome.UNKNOWN);
+        app.note(R.string.overlap);
     }
 
     void screen(String number, long created) {
@@ -144,7 +182,7 @@ public final class ProtectionService extends Service {
         if (!ready()) { shutDown(); return; }
         long age = SystemClock.elapsedRealtime() - attempt.received;
         int state = app.callState();
-        if (state < 0 || age >= 120000 || (!attempt.ringing && age >= 3000)) {
+        if (state < 0 || age >= 120000 || (!attempt.ringing && age >= MATCH_MS)) {
             finish(RepeatCalls.Outcome.UNKNOWN);
             app.note(R.string.timeout);
             return;
@@ -186,14 +224,23 @@ public final class ProtectionService extends Service {
         if (!ringerAllowsAlert()) { app.note(R.string.normal_mode); return; }
         if (!canPlay(attempt)) return;
         int issue = app.soundProblem();
-        if (issue != 0) { app.note(issue); return; }
+        if (issue != 0) {
+            app.blocked(issue);
+            updateNotice();
+            return;
+        }
         if (app.sound.play(attempt.id, alert == RepeatCalls.Alert.SHORT, () -> canPlay(attempt))) {
             audible = attempt.id;
+            app.clearBlocked();
             app.counted();
             app.note(alert == RepeatCalls.Alert.SHORT ? R.string.brief_started : R.string.full_started);
             updateNotice();
             if (alert == RepeatCalls.Alert.SHORT) timer.postDelayed(() -> silence(attempt.id), RepeatCalls.SHORT_MS);
-        } else app.note(R.string.play_failed);
+        } else if (canPlay(attempt)) {
+            int problem = app.soundProblem();
+            app.blocked(problem == 0 ? R.string.play_failed : problem);
+            updateNotice();
+        }
     }
 
     void muteCaller(long id) {
@@ -260,7 +307,10 @@ public final class ProtectionService extends Service {
     };
 
     private void saveProbe(int result) {
-        app.prefs.edit().putString("probe", getResources().getResourceEntryName(result)).putLong("probeTime", System.currentTimeMillis()).apply();
+        SharedPreferences.Editor edit = app.prefs.edit().putString("probe", getResources().getResourceEntryName(result))
+                .putLong("probeTime", System.currentTimeMillis());
+        if (result == R.string.background_started) new Readiness(app).recordOutput(edit);
+        edit.apply();
         updateNotice();
         app.ui.post(app::changed);
     }
@@ -280,6 +330,11 @@ public final class ProtectionService extends Service {
     }
 
     private void shutDown() {
+        if (probing && !app.accessReady()) {
+            timer.removeCallbacks(probe);
+            probing = false;
+            saveProbe(R.string.permission_change);
+        }
         app.prefs.edit().putBoolean("enabled", false).apply();
         cancelSession();
         app.clear(false, false, app::changed);
@@ -288,6 +343,7 @@ public final class ProtectionService extends Service {
     }
 
     @Override public void onDestroy() {
+        if (watch != null) { watch.close(); watch = null; }
         if (registered) {
             registered = false;
             unregisterReceiver(phone);
@@ -296,6 +352,7 @@ public final class ProtectionService extends Service {
         if (app != null) {
             cancelSession();
             if (app.monitor == this) app.monitor = null;
+            app.syncWidget();
             app.ui.post(app::changed);
         }
         super.onDestroy();

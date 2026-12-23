@@ -243,7 +243,7 @@
     <string name="grant_phone">"Allow phone state access"</string>
     <string name="grant_role">"Choose Call Assistant for caller ID and spam"</string>
     <string name="confirm_audio">"Test the ring and confirm you heard it"</string>
-    <string name="storage_issue">"Storage unavailable • clear history to retry"</string>
+    <string name="storage_issue">"Storage unavailable. Phone settings apply."</string>
     <string name="need_vip">"Add a VIP for Study mode"</string>
     <string name="invalid_number">"Use a valid number with its country code"</string>
     <string name="no_reason">"No recent call decision available."</string>
@@ -327,4 +327,9 @@
     <string name="alert_settings">"Alert settings"</string>
     <string name="needs_attention">"Needs attention"</string>
     <string name="status_ok">"Ready"</string>
+    <string name="power_saver">"Battery saver is on"</string>
+    <string name="alert_blocked">"Last alert could not play. %1$s"</string>
+    <string name="retest">"Run the background check and confirm you hear it."</string>
+    <string name="retry_storage">"Retry storage check"</string>
+    <string name="dismiss">"Dismiss"</string>
 </resources>

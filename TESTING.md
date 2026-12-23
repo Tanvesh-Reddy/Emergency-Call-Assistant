@@ -1,8 +1,8 @@
 # Test the Android companion
 
-Use the [v0.10 test APK](testing/CallAssistant-0.10-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
+Use the [v0.11 test APK](testing/CallAssistant-0.11-test.apk) on a spare Android 10+ phone with cellular calling and a second phone for ordinary test calls. Never call emergency numbers to test this app. Do not depend on this build for urgent calls.
 
-**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Versions up to v0.3 used the old dialer design. Upgrading from v0.4 through v0.9 preserves completed steps.
+**Upgrading from a dialer build such as v0.3?** First go to Android Settings → Apps → Default apps → Phone app and select your usual Phone app. After updating, reopen Call Assistant and opt in to background protection. Versions up to v0.3 used the old dialer design. Upgrading from v0.4 through v0.10 preserves completed steps.
 
 ## First launch
 
@@ -23,7 +23,26 @@ Use **Back** to revisit a step. **Next** continues through completed steps witho
 3. Repeat after swiping the dashboard out of Recents, after a long idle period on battery and after rebooting and unlocking. Verify the notification and **Monitor running** each time. After reboot, counts start fresh. If monitoring stops, open **Background → Start protection** and check your battery settings. Force stop prevents monitoring.
 4. Use **Silence** on the notification during a live alert. The Phone app should keep showing the call. **Turn off** should end monitoring and clear repeat history. Reboot with protection off and verify it stays off. To restore a previous spam filter, open **Privacy & data → Manage default apps** and change the caller ID app.
 
-## Meeting mode in v0.10
+## Critical reliability checks
+
+These are acceptance checks for v0.11. The automated tests use simulated Android events, a test key and local files. Physical carrier delivery, hardware keys, sound routing, overnight survival and launcher updates remain unverified. Use ordinary test numbers with consent. Record the Android version, model, mode, settings and outcome without sharing phone numbers.
+
+| Risk | What to test | Expected behavior and limits |
+| --- | --- | --- |
+| R001 · Late ringing | In simulation, delay ringing on VIP call 5 by 3.5 seconds. Separately delay a pending ring to 4 seconds. | The first starts audio. The second expires. Longer delays can still lose a call. |
+| R002 · Repeated alerts | Follow the 11-call sequence below. | Only call 5 sounds. An answer or 15 quiet minutes resets that VIP. |
+| R003 · Muted alert | Mute media for call 5. Restore it for call 6. | Both stay quiet. Bedtime check retains a dismissible playback warning without a caller name. |
+| R004 · Missing service | End the monitor in simulation with the saved switch on. Open the app and refresh the widget. Test updating the APK with protection on and off. | An absent monitor shows inactive after refresh. Tap Start to recover. Boot and update restoration require prior opt-in and access. A forced stop may require opening the app. |
+| R005 · Saved callers | Compare a saved VIP and an unsaved number with Contacts allowed and denied. | Missing access shows a warning. Android can skip saved callers entirely. |
+| R006 · Process loss | In a development build, interrupt the process immediately before and after the screening response. | An absent monitor cannot request silence. A process lost after the response cannot undo the silence or guarantee the VIP sound. |
+| R007 · Audio route | At low volume, try speaker, Bluetooth, wired and USB audio. Repeat the listening test on each. | Check the output label. A different reported category, media volume, tone or a result at least 24 hours old requires fresh confirmation. Two devices of the same type can appear identical. |
+| R008 · Overnight | Lock an unplugged test phone overnight. Compare battery saver, normal and restricted settings. | Review battery warnings, monitor notification and actual test calls in the morning. Android can still stop the service. |
+| R009 · Scheduled quiet hours | Schedule Do Not Disturb across the fifth call and check the notification before and after. | A reported filter blocks extra audio. The app leaves Android settings unchanged. |
+| R010 · Unscreened calls | In a controlled setting, compare calls Android skips with the ringer on and silent. | Android handles these calls. Use system silent as a backup in a meeting. |
+| R011 · Wrong caller | Abandon a VIP call and immediately try another number. Test call waiting and dual SIM. | Observed terminal signals, outgoing calls and competing screens cancel a pending match. If Android omits the boundary and the second screening, the identity may still be wrong. |
+| R012 · Local storage | In simulation, fail the key lookup and history write separately after four misses. Restore access and retry. | Known failures pause Meeting silencing. Retry preserves the four misses and VIP rule. A permanent key loss can require recreating rules. A new fault after screening can still lose the alert. |
+
+## Meeting mode in v0.11
 
 1. Grant Contacts, enable protection and select **Meeting**. Clear call history, add one VIP and confirm the [fixed rule](testing/meeting-rules.png). Check media volume and leave Do Not Disturb off.
 2. Have that VIP call seven times in 15 minutes. Let each call end unanswered before the next. Check that only call 5 plays the selected sound, including past ten seconds while still ringing. Confirm that calls remain visible and answerable.
@@ -66,7 +85,7 @@ Start each independent test with **Privacy & data → Clear call history**. Rest
 | Normal to silent | Miss two eligible calls in normal mode. Switch to silent and make a third within 15 minutes. Expect a brief extra alert. |
 | Answer during Study | Miss two calls in Always on. Answer a call from the same non-VIP in Study. Return to Always on and verify the next call starts fresh. |
 | Daily total | Trigger an alert, turn off protection, then turn it back on. The daily total should stay, and repeat calls should start fresh. Explicitly clearing call history should reset the total. |
-| Widget and system Back | Add the Call Assistant widget. Tap the label for Background or the shield for Bedtime check. Compare the saved switch with the live service status. Test Back and the system dark theme. |
+| Widget and system Back | Add the Call Assistant widget. Tap the label for Background or the shield for Bedtime check. Compare the last widget update with the live service status. Test Back and the system dark theme. |
 
 ## Other checks on your phone
 

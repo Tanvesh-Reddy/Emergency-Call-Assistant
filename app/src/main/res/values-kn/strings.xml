@@ -243,7 +243,7 @@
     <string name="grant_phone">"ಫೋನ್ ಸ್ಥಿತಿ ತಿಳಿಯಲು ಅನುಮತಿಸಿ"</string>
     <string name="grant_role">"ಕಾಲರ್ ಐಡಿ ಮತ್ತು ಸ್ಪ್ಯಾಮ್ · ಕರೆ ಸಹಾಯಕ · ಆ್ಯಪ್ ಆಯ್ಕೆಮಾಡಿ"</string>
     <string name="confirm_audio">"ಕೇಳಿ ದೃಢಪಡಿಸಿ. ಯಾವಾಗ ಬೇಕಾದರೂ ನಿಲ್ಲಿಸಬಹುದು."</string>
-    <string name="storage_issue">"ಸಂಗ್ರಹ ಲಭ್ಯವಿಲ್ಲ. ಇತಿಹಾಸ ಅಳಿಸಿ ಪ್ರಯತ್ನಿಸಿ"</string>
+    <string name="storage_issue">"ಸಂಗ್ರಹಣೆ ಲಭ್ಯವಿಲ್ಲ. ಫೋನ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳು ಅನ್ವಯಿಸುತ್ತವೆ."</string>
     <string name="need_vip">"ಅಧ್ಯಯನ · + VIP ಸೇರಿಸಿ"</string>
     <string name="invalid_number">"ದೇಶದ ಕೋಡ್ ಸಹಿತ ಸರಿಯಾದ ಸಂಖ್ಯೆ ನೀಡಿ"</string>
     <string name="no_reason">"ಇತ್ತೀಚಿನ ನಿರ್ಧಾರ ಇಲ್ಲ."</string>
@@ -327,4 +327,9 @@
     <string name="alert_settings">"ಎಚ್ಚರಿಕೆ ಸೆಟ್ಟಿಂಗ್‌ಗಳು"</string>
     <string name="needs_attention">"ಗಮನಿಸಿ"</string>
     <string name="status_ok">"ಸಿದ್ಧ"</string>
+    <string name="power_saver">"ಬ್ಯಾಟರಿ ಉಳಿತಾಯ ಆನ್ ಆಗಿದೆ"</string>
+    <string name="alert_blocked">"ಕೊನೆಯ ಎಚ್ಚರಿಕೆ ಮೊಳಗಲಿಲ್ಲ. %1$s"</string>
+    <string name="retest">"ಹಿನ್ನೆಲೆ ಪರೀಕ್ಷೆ ನಡೆಸಿ ಧ್ವನಿ ಕೇಳಿದ್ದನ್ನು ಖಚಿತಪಡಿಸಿ."</string>
+    <string name="retry_storage">"ಸಂಗ್ರಹಣೆಯನ್ನು ಮತ್ತೆ ಪರಿಶೀಲಿಸಿ"</string>
+    <string name="dismiss">"ತೆಗೆದುಹಾಕಿ"</string>
 </resources>

@@ -243,7 +243,7 @@
     <string name="grant_phone">"फोनची स्थिती पाहण्याची परवानगी द्या"</string>
     <string name="grant_role">"कॉलर आयडी व स्पॅम · कॉल सहाय्यक · अ‍ॅप निवडा"</string>
     <string name="confirm_audio">"ऐकून खात्री करा. कधीही थांबवता येईल."</string>
-    <string name="storage_issue">"स्टोरेज उपलब्ध नाही. इतिहास मिटवून पुन्हा प्रयत्न करा"</string>
+    <string name="storage_issue">"स्टोरेज उपलब्ध नाही. फोनची सेटिंग्ज लागू होतील."</string>
     <string name="need_vip">"अभ्यास · + VIP जोडा"</string>
     <string name="invalid_number">"देश कोडसह योग्य नंबर द्या"</string>
     <string name="no_reason">"अलीकडचा निर्णय नाही."</string>
@@ -327,4 +327,9 @@
     <string name="alert_settings">"सूचना सेटिंग्ज"</string>
     <string name="needs_attention">"लक्ष द्या"</string>
     <string name="status_ok">"तयार"</string>
+    <string name="power_saver">"बॅटरी बचत सुरू आहे"</string>
+    <string name="alert_blocked">"शेवटचा अलर्ट वाजला नाही. %1$s"</string>
+    <string name="retest">"पार्श्वभूमी तपासणी चालवा आणि आवाज ऐकू आल्याची खात्री करा."</string>
+    <string name="retry_storage">"स्टोरेज पुन्हा तपासा"</string>
+    <string name="dismiss">"हटवा"</string>
 </resources>

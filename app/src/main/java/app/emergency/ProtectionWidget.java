@@ -8,7 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.widget.RemoteViews;
 
-/** Displays the saved switch, never claims a running process or a successful sound check. */
+/** Last observed monitor status. Open Background to confirm the current state. */
 public final class ProtectionWidget extends AppWidgetProvider {
     static final String CONTROL = "app.emergency.WIDGET_CONTROL";
     static final String CHECK = "app.emergency.WIDGET_CHECK";
@@ -39,6 +39,12 @@ public final class ProtectionWidget extends AppWidgetProvider {
         }
     }
 
+    static int status(Assistant app) {
+        if (!app.enabled()) return R.string.widget_off;
+        if (!app.live()) return R.string.inactive;
+        return app.storageAvailable() ? R.string.widget_on : R.string.check;
+    }
+
     static void sync(Assistant app) {
         try {
             AppWidgetManager manager = AppWidgetManager.getInstance(app);
@@ -50,8 +56,7 @@ public final class ProtectionWidget extends AppWidgetProvider {
             views.setInt(R.id.widget_frame,"setBackgroundResource",widgetBackground(selected));
             views.setInt(R.id.widget_check,"setColorFilter",selected.glow);
             views.setTextColor(R.id.widget_manage,selected.glow);
-            views.setTextViewText(R.id.widget_status,app.text(app.enabled() ?
-                    R.string.widget_on : R.string.widget_off));
+            views.setTextViewText(R.id.widget_status,app.text(status(app)));
             views.setTextViewText(R.id.widget_manage,app.text(R.string.widget_manage));
             views.setContentDescription(R.id.widget_check,app.text(R.string.bedtime));
             views.setOnClickPendingIntent(R.id.service_control,open(app,CONTROL));

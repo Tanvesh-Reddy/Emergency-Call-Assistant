@@ -1,17 +1,28 @@
 # Emergency-Call-Assistant
 Have you ever experienced a situation in which your phone is silent while sleeping and your phone gets blowed by calls which were actually important and you couldn't attend them . This becomes really risky when the call is something important . In order to prevent the situation from coming I'm building this app
 
-## Android test build 0.10
+## Android test build 0.11
 
-[Get the Android 10+ test APK](testing/CallAssistant-0.10-test.apk) · [Test on a phone](TESTING.md) · [Rules and private storage](backend/README.md)
+[Get the Android 10+ test APK](testing/CallAssistant-0.11-test.apk) · [Test on a phone](TESTING.md) · [Rules and private storage](backend/README.md)
 
 **Keep your regular Phone app.** Call Assistant uses Android's separate **Caller ID & spam** role to notice incoming calls while the dashboard is closed. Your usual Phone app makes and answers calls. Android allows a single screening app, so choosing Call Assistant can replace a spam filter. Call Assistant allows calls through.
 
-**If you installed v0.3 or another dialer build**, restore your usual Phone app in Settings → Apps → Default apps → Phone app before updating. Launch v0.10 to review access and switch protection on again.
+**If you installed v0.3 or another dialer build**, restore your usual Phone app in Settings → Apps → Default apps → Phone app before updating. Launch v0.11 to review access and switch protection on again.
+
+### Check protection before a meeting or before sleep
+
+- Open **Bedtime check**. If the monitor is inactive, restart it and confirm the ongoing notification. Allow Contacts for saved callers, including VIPs.
+- If media is muted or Do Not Disturb is on, tap **Sound settings**. Use a comfortable media volume. Check for Bluetooth or wired audio before running the background sound test. Confirm what you heard. Repeat the test after a change of output, volume or sound and at least daily.
+- If a qualifying alert could not play, Bedtime check keeps one anonymous warning in memory. You can dismiss it. The next successful call alert, stopping protection, clearing history, restarting the process or the next date check clears it too. An audio start does not prove the sound was audible.
+- If storage is unavailable, use **Retry storage check**. While the monitor or caller storage is unavailable, Meeting does not request silence. Android uses your normal phone settings.
+
+<img src="testing/volume-warning.png" width="275" alt="Muted media warning on the Meeting dashboard"> <img src="testing/bedtime.png" width="275" alt="Bedtime check with a shortcut to Sound settings">
+
+[See all 12 critical scenarios and device checks](TESTING.md#critical-reliability-checks). The app can now match a call that starts ringing 3.5 seconds after screening. It discards unconfirmed matches at four seconds and cancels them on detected conflicts. Android can still omit events or end monitoring. **Use this build for testing only.**
 
 ### Meeting mode
 
-With **Protection** running, choose **Meeting**. Under **Emergency contacts → VIP contacts**, add anyone who should be able to ring on their fifth call. Your usual Phone app still shows the incoming call and lets you answer.
+With **Protection** running and local storage available, choose **Meeting**. Under **Emergency contacts → VIP contacts**, add anyone who should be able to ring on their fifth call. Your usual Phone app still shows the incoming call and lets you answer.
 
 | Calls Android sends for screening | Sound |
 | --- | --- |
@@ -58,13 +69,13 @@ Upgrading from v0.4 through v0.7 keeps your completed steps. Open **Privacy & da
 
 ### Before you sleep
 
-<img src="testing/dashboard.png" width="290" alt="Protection dashboard in light mode"> <img src="testing/bedtime.png" width="290" alt="Bedtime check in dark mode with an unconfirmed audio output">
+<img src="testing/dashboard.png" width="290" alt="Protection dashboard in light mode">
 
 Open **Bedtime check** to review the monitor, schedule, volume, audio output, saved callers and battery restrictions. Tap a row to investigate. Android may only report connected devices, so listen for the test before relying on a route. By default the app follows the system light or dark setting.
 
 Turn on **Explain the latest decision** under **Why was it quiet?** to see one recent reason without a phone number or contact name. The reason stays in memory and disappears when you stop protection, disable explanations, clear history, restart the process or open it on a new day. Calls Android never sends to the app cannot be explained.
 
-The home screen widget shows the saved protection switch. Tap its text to check the running service or its shield to open Bedtime check.
+The home screen widget shows the last observed protection state. It may be stale after Android stops the process. Tap its text to check the running service or its shield to open Bedtime check.
 
 ### Try the background check
 
@@ -87,8 +98,8 @@ Preview 12 built-in sounds or import up to ten seconds of a local audio file. Au
 
 ### Build verification
 
-The signed test APK uses Android SDK platform 36, Build Tools 35 and ECJ. It has the same test certificate as v0.9. Local Gradle builds use their own debug keys.
+The signed test APK uses Android SDK platform 36, Build Tools 35 and ECJ. It has the same test certificate as v0.10. Local Gradle builds use their own debug keys.
 
-SHA-256 for v0.10 is `2904c1a63150c07de389955369909556ffdfb8cedfcf43368bec541867508da9`.
+SHA-256 for v0.11 is `23c1f2f6729f9d77483535746c4f8ed4227efe7406428770cc9eada28b7f9dc5`.
 
-Four Java suites and 238 Robolectric test runs passed. Background and initial permission tests cover simulated Android 10, 13, 14, 15 and 16. Language and appearance tests cover simulated Android 10, 13 and 16. Other UI tests cover simulated Android 14 through 16. Carrier delivery, audible output, widget behavior on real launchers and overnight reliability still need physical testing.
+Four Java suites and 293 Robolectric test runs passed. Background and initial permission tests cover simulated Android 10, 13, 14, 15 and 16. Language and appearance tests cover simulated Android 10, 13 and 16. Other UI tests cover simulated Android 14 through 16. Carrier delivery, audible output, widget behavior on real launchers and overnight reliability still need physical testing.

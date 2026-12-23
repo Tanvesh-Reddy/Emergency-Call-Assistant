@@ -73,6 +73,8 @@ public final class Main extends Screen {
         super.onResume();
         visible = true;
         app.refresh = this::draw;
+        if (app.monitor != null) app.monitor.updateNotice();
+        app.syncWidget();
         app.ui.postDelayed(tick, 30000);
         draw();
     }
@@ -153,6 +155,7 @@ public final class Main extends Screen {
         boolean on = app.enabled();
         boolean active = app.scheduled(policy, java.time.LocalDateTime.now());
         boolean waiting = on && app.monitor == null;
+        String warning = on && !waiting ? new Readiness(app).warning() : null;
         boolean meeting = policy.mode == Policy.Mode.MEETING;
         boolean ready = on && !waiting && issue == null && active && (meeting || app.silent());
         LinearLayout hero = stack();
@@ -161,7 +164,7 @@ public final class Main extends Screen {
         hero.setPadding(dp(19),dp(12),dp(15),dp(17));
         root.addView(hero,-1,-2);
         LinearLayout top = row(hero);
-        int title = !on ? R.string.widget_off : waiting ? R.string.inactive : issue != null ? R.string.check :
+        int title = !on ? R.string.widget_off : waiting ? R.string.inactive : warning != null ? R.string.check :
                 !active ? R.string.scheduled : ready ? R.string.active : R.string.standby;
         flex(text(top,getString(title),25,WHITE,true)).setAccessibilityHeading(true);
         gap(top,7);
@@ -204,13 +207,13 @@ public final class Main extends Screen {
         tap(hero,() -> go(5),24);
         glyph(bottom,R.drawable.ic_right,WHITE,14);
         gap(root,12);
-        boolean unheard = !p.getBoolean("probeHeard",true);
-        String alert = issue != null ? issue : unheard ? getString(R.string.unheard) :
-                app.restricted() ? getString(R.string.check_battery) :
-                !app.allowed(Manifest.permission.READ_CONTACTS) ? getString(R.string.skips_saved) : null;
+        if (waiting && app.activationIssue() == null)
+            button(root,getString(R.string.start),accent,app::startProtection);
+        String alert = waiting ? getString(R.string.restart_monitor) : warning != null ? warning : issue;
         LinearLayout status = card(WHITE);
         pad(status,15,11);
-        link(status,getString(R.string.bedtime),alert == null ? getString(R.string.check_all) : alert,
+        String detail = alert == null || message.equals(alert) ? getString(R.string.check_all) : alert;
+        link(status,getString(R.string.bedtime),detail,
                 6,alert == null ? R.drawable.ic_moon : R.drawable.ic_warn,
                 alert == null ? inkColor(accent) : (dark ? 0xffffbd7d : 0xffa45218));
         section(getString(R.string.mode));
@@ -676,7 +679,7 @@ public final class Main extends Screen {
     }
     private void background() {
         ProtectionService service = app.monitor;
-        boolean live = service != null && app.enabled();
+        boolean live = app.live();
         LinearLayout box = card(deep);
         text(box, live ? getString(R.string.monitor_on) : getString(R.string.monitor_off), 23, WHITE, true);
         gap(box, 9);
@@ -715,7 +718,10 @@ public final class Main extends Screen {
             text(box, stamp + "  ·  " + app.probeMessage(), 14, MUTED, false);
         }
 
-        if (live && !testing && app.probeStarted()) {
+        if (live && !testing && app.probeStarted() && !new Readiness(app).currentProbe()) {
+            gap(box,10);
+            text(box,getString(R.string.retest),15,INK,true);
+        } else if (live && !testing && app.probeStarted()) {
             gap(box,10);
             text(box,p.contains("probeHeard") ? (p.getBoolean("probeHeard",false) ?
                     getString(R.string.heard_ok) : getString(R.string.unheard)) :
@@ -733,11 +739,17 @@ public final class Main extends Screen {
     }
 
     private void recordProbe(boolean heard) {
-        p.edit().putBoolean("probeHeard",heard).apply();
+        if (app.live() && new Readiness(app).currentProbe()) {
+            p.edit().putBoolean("probeHeard",heard).apply();
+            app.monitor.updateNotice();
+            app.syncWidget();
+        }
         draw();
     }
 
     void privacy() {
+        if (p.getBoolean("fault",false))
+            button(root,getString(R.string.retry_storage),accent,app::retryStorage);
         button(root, getString(R.string.review), accent, launch::review);
         gap(root, 14);
         LinearLayout box = card(deep);

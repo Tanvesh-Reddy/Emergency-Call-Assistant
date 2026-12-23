@@ -68,7 +68,7 @@ final class Sound {
             try {
                 if (CUSTOM.equals(name)) AudioImport.save(app, samples);
                 else AudioImport.remove(app);
-                app.prefs.edit().putString("tone", name).putBoolean("heard", true).apply();
+                app.prefs.edit().putString("tone", name).remove("probeRoute").putBoolean("heard", true).apply();
                 active = samples;
                 label = name;
                 app.ui.post(done);

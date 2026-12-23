@@ -34,7 +34,11 @@ public class BackgroundTest {
             Settings.Global.putInt(getContentResolver(), Settings.Global.BOOT_COUNT, 5);
             super.onCreate();
         }
-        @Override SecretKey callerKey() { return new SecretKeySpec(new byte[32], "HmacSHA256"); }
+        volatile boolean unavailable;
+        @Override SecretKey callerKey() throws Exception {
+            if (unavailable) throw new java.security.KeyStoreException("Unavailable");
+            return new SecretKeySpec(new byte[32], "HmacSHA256");
+        }
     }
 
     private Assistant app;
@@ -46,11 +50,15 @@ public class BackgroundTest {
     private static final String NUMBER = "+12025550123";
 
     private void drain() throws Exception {
+        drainWorker();
+        assertFalse("Local call history failed", app.prefs.getBoolean("fault", false));
+    }
+
+    private void drainWorker() throws Exception {
         CountDownLatch latch = new CountDownLatch(1);
         app.worker.post(latch::countDown);
         assertTrue(latch.await(5, TimeUnit.SECONDS));
         shadowOf(Looper.getMainLooper()).idle();
-        assertFalse("Local call history failed", app.prefs.getBoolean("fault", false));
     }
 
     @Before public void setup() throws Exception {
@@ -89,6 +97,10 @@ public class BackgroundTest {
         screen(time, number, false);
     }
     private void screen(long time, String number, boolean quiet) throws Exception {
+        respond(time,number,quiet);
+        drain();
+    }
+    private void respond(long time, String number, boolean quiet) {
         Call.Details call = Shadow.newInstanceOf(Call.Details.class);
         ReflectionHelpers.setField(call,"mHandle", Uri.fromParts("tel",number,null));
         ReflectionHelpers.setField(call,"mCallDirection",Call.Details.DIRECTION_INCOMING);
@@ -100,7 +112,6 @@ public class BackgroundTest {
         assertFalse(response.getDisallowCall());
         assertFalse(response.getRejectCall());
         assertEquals(quiet, response.getSilenceCall());
-        drain();
     }
     private void ring() throws Exception {
         screen(++next, NUMBER);
@@ -600,5 +611,159 @@ public class BackgroundTest {
         app.selectMode(Policy.Mode.STUDY);
         ring();
         assertTrue(app.sound.playing());
+    }
+
+    private void beforeFifth() throws Exception {
+        app.add("vip",NUMBER,"One",() -> {});
+        drain();
+        app.selectMode(Policy.Mode.MEETING);
+        for (int i=0; i<4; i++) meetingCall(NUMBER,false);
+    }
+
+    @Test public void delayedFifthAtThreeAndAHalfSecondsStillRingsOnlyOnce() throws Exception {
+        beforeFifth();
+        screen(++next,NUMBER,true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(3500));
+        state(CALL_STATE_RINGING);
+        assertTrue(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        meetingCall(NUMBER,false);
+        assertEquals(1,app.today());
+    }
+
+    @Test public void terminalSignalsPreventReusingVipForUnrelatedRing() throws Exception {
+        beforeFifth();
+        for (String terminal : new String[]{EXTRA_STATE_IDLE,EXTRA_STATE_OFFHOOK}) {
+            screen(++next,NUMBER,true);
+            app.sendBroadcast(new Intent(ACTION_PHONE_STATE_CHANGED).putExtra(EXTRA_STATE,terminal));
+            drain();
+            state(CALL_STATE_RINGING);
+            assertFalse(app.sound.playing());
+            state(CALL_STATE_IDLE);
+        }
+        meetingCall(NUMBER,true);
+    }
+
+    @Test public void outgoingOrCompetingScreenDiscardsPendingVip() throws Exception {
+        beforeFifth();
+        screen(++next,NUMBER,true);
+        Call.Details outgoing = Shadow.newInstanceOf(Call.Details.class);
+        ReflectionHelpers.setField(outgoing,"mCallDirection",Call.Details.DIRECTION_OUTGOING);
+        screens.onScreenCall(outgoing);
+        state(CALL_STATE_RINGING);
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        screen(++next,NUMBER,true);
+        screen(++next,"+12025550188",true);
+        state(CALL_STATE_RINGING);
+        assertFalse(app.sound.playing());
+        state(CALL_STATE_IDLE);
+        meetingCall(NUMBER,true);
+    }
+
+    @Test public void restoringVolumeDoesNotReplayFifthOrForgetWhyItFailed() throws Exception {
+        beforeFifth();
+        AudioManager audio = app.getSystemService(AudioManager.class);
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC,0,0);
+        meetingCall(NUMBER,false);
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC,6,0);
+        meetingCall(NUMBER,false);
+        assertTrue(app.blockedMessage().contains(app.text(R.string.muted_media)));
+        assertFalse(app.blockedMessage().contains(NUMBER));
+        assertEquals(app.blockedMessage(),new Readiness(app).warning());
+        app.clearBlocked();
+        assertNull(app.blockedMessage());
+    }
+
+    @Test public void failedStorageDoesNotSilenceAndRetryPreservesHistory() throws Exception {
+        beforeFifth();
+        ((LocalApp)app).unavailable = true;
+        app.retryStorage();
+        drainWorker();
+        assertFalse(app.storageAvailable());
+        assertEquals(R.string.check,ProtectionWidget.status(app));
+        respond(++next,NUMBER,false);
+        assertEquals(app.text(R.string.storage_issue),new Readiness(app).warning());
+        ((LocalApp)app).unavailable = false;
+        app.retryStorage();
+        drain();
+        assertTrue(app.storageAvailable());
+        meetingCall(NUMBER,true);
+    }
+
+    @Test public void failedHistoryWriteCanBeRetriedWithoutDeletingMisses() throws Exception {
+        beforeFifth();
+        java.nio.file.Path temp = app.getNoBackupFilesDir().toPath().resolve("repeat-calls.tmp");
+        java.nio.file.Files.createDirectory(temp);
+        app.retryStorage();
+        drainWorker();
+        assertFalse(app.storageAvailable());
+        respond(++next,NUMBER,false);
+        java.nio.file.Files.deleteIfExists(temp);
+        app.retryStorage();
+        drain();
+        meetingCall(NUMBER,true);
+    }
+
+    @Test public void dndChangeUpdatesOngoingWarning() throws Exception {
+        beforeFifth();
+        app.notifications().setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+        app.sendBroadcast(new Intent(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        Notification notice = shadowOf(app.notifications()).getNotification(408);
+        assertEquals(app.text(R.string.dnd),notice.extras.getCharSequence(Notification.EXTRA_TEXT));
+    }
+
+    @Test public void missingMonitorCannotSilenceEvenWithSavedSwitch() throws Exception {
+        beforeFifth();
+        control.destroy();
+        control = null;
+        assertTrue(app.enabled());
+        assertEquals(R.string.inactive,ProtectionWidget.status(app));
+        screen(++next,NUMBER,false);
+        assertFalse(app.sound.playing());
+    }
+
+    @Test public void packageUpdateOnlyRestoresAnEnabledMonitor() {
+        RestoreProtection receiver = new RestoreProtection();
+        Intent event = new Intent(Intent.ACTION_MY_PACKAGE_REPLACED);
+        app.prefs.edit().putBoolean("enabled",false).apply();
+        receiver.onReceive(app,event);
+        assertNull(shadowOf(app).getNextStartedService());
+        app.prefs.edit().putBoolean("enabled",true).apply();
+        receiver.onReceive(app,event);
+        assertEquals(ProtectionService.class.getName(),shadowOf(app).getNextStartedService().getComponent().getClassName());
+    }
+
+    @Test public void listeningCheckRequiresSameVolumeRouteToneAndFreshResult() {
+        monitor.scheduleProbe();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
+        app.prefs.edit().putBoolean("probeHeard",true).apply();
+        assertTrue(new Readiness(app).heard());
+        AudioManager audio = app.getSystemService(AudioManager.class);
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC,4,0);
+        assertFalse(new Readiness(app).heard());
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC,6,0);
+        String route = app.prefs.getString("probeRoute","");
+        String tone = app.prefs.getString("probeTone","");
+        app.prefs.edit().putString("probeRoute","changed").apply();
+        assertFalse(new Readiness(app).heard());
+        app.prefs.edit().putString("probeRoute",route).putString("probeTone","changed").apply();
+        assertFalse(new Readiness(app).heard());
+        app.prefs.edit().putString("probeTone",tone).putLong("probeTime",System.currentTimeMillis()-86400000L).apply();
+        assertFalse(new Readiness(app).heard());
+    }
+
+    @Test public void partialCoverageAndDndSurfaceWithoutChangingSettings() throws Exception {
+        beforeFifth();
+        shadowOf(app).denyPermissions(android.Manifest.permission.READ_CONTACTS);
+        assertEquals(app.text(R.string.skips_saved),new Readiness(app).warning());
+        shadowOf(app).grantPermissions(android.Manifest.permission.READ_CONTACTS);
+        assertTrue(new Readiness(app).contacts);
+        app.notifications().setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+        assertEquals(app.text(R.string.dnd),new Readiness(app).warning());
+        meetingCall(NUMBER,false);
+        assertTrue(app.blockedMessage().contains(app.text(R.string.dnd)));
+        assertEquals(NotificationManager.INTERRUPTION_FILTER_PRIORITY,app.notifications().getCurrentInterruptionFilter());
     }
 }

@@ -243,7 +243,7 @@
     <string name="grant_phone">"ஃபோன் நிலையை அறிய அனுமதி"</string>
     <string name="grant_role">"அழைப்பாளர் ஐடி மற்றும் ஸ்பேம் · அழைப்பு உதவியாளர் · செயலியைத் தேர்வுசெய்"</string>
     <string name="confirm_audio">"கேட்டு உறுதிசெய்யவும். எப்போதும் நிறுத்தலாம்."</string>
-    <string name="storage_issue">"சேமிப்பிடம் இல்லை. வரலாற்றை அழித்து முயலவும்"</string>
+    <string name="storage_issue">"சேமிப்பகம் கிடைக்கவில்லை. ஃபோன் அமைப்புகள் பொருந்தும்."</string>
     <string name="need_vip">"படிப்பு · + VIP சேர்"</string>
     <string name="invalid_number">"நாட்டுக் குறியீட்டுடன் சரியான எண்ணை உள்ளிடவும்"</string>
     <string name="no_reason">"சமீபத்திய முடிவு இல்லை."</string>
@@ -327,4 +327,9 @@
     <string name="alert_settings">"எச்சரிக்கை அமைப்புகள்"</string>
     <string name="needs_attention">"கவனம் தேவை"</string>
     <string name="status_ok">"தயார்"</string>
+    <string name="power_saver">"பேட்டரி சேமிப்பு இயக்கத்தில் உள்ளது"</string>
+    <string name="alert_blocked">"கடைசி எச்சரிக்கை ஒலிக்கவில்லை. %1$s"</string>
+    <string name="retest">"பின்னணிச் சோதனையை இயக்கி ஒலி கேட்டதை உறுதிசெய்யவும்."</string>
+    <string name="retry_storage">"சேமிப்பகத்தை மீண்டும் சரிபார்"</string>
+    <string name="dismiss">"நீக்கு"</string>
 </resources>

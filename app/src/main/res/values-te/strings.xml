@@ -243,7 +243,7 @@
     <string name="grant_phone">"ఫోన్ స్థితికి అనుమతి ఇవ్వండి"</string>
     <string name="grant_role">"కాలర్ ఐడీ, స్పామ్ · కాల్ అసిస్టెంట్ · యాప్ ఎంచుకోండి"</string>
     <string name="confirm_audio">"విని నిర్ధారించండి. ఎప్పుడైనా ఆపవచ్చు."</string>
-    <string name="storage_issue">"నిల్వ అందుబాటులో లేదు. చరిత్ర తొలగించి ప్రయత్నించండి"</string>
+    <string name="storage_issue">"నిల్వ అందుబాటులో లేదు. ఫోన్ సెట్టింగ్‌లు వర్తిస్తాయి."</string>
     <string name="need_vip">"చదువు · + VIP జోడించండి"</string>
     <string name="invalid_number">"దేశ కోడ్‌తో సరైన నంబర్ ఇవ్వండి"</string>
     <string name="no_reason">"ఇటీవలి నిర్ణయం లేదు."</string>
@@ -327,4 +327,9 @@
     <string name="alert_settings">"అలర్ట్ సెట్టింగ్‌లు"</string>
     <string name="needs_attention">"తనిఖీ అవసరం"</string>
     <string name="status_ok">"సిద్ధం"</string>
+    <string name="power_saver">"బ్యాటరీ సేవర్ ఆన్‌లో ఉంది"</string>
+    <string name="alert_blocked">"చివరి హెచ్చరిక మోగలేదు. %1$s"</string>
+    <string name="retest">"నేపథ్య పరీక్ష చేసి శబ్దం వినిపించిందో లేదో నిర్ధారించండి."</string>
+    <string name="retry_storage">"నిల్వను మళ్లీ తనిఖీ చేయండి"</string>
+    <string name="dismiss">"తీసివేయి"</string>
 </resources>

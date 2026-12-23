@@ -243,7 +243,7 @@
     <string name="grant_phone">"ഫോൺ നില അറിയാൻ അനുവദിക്കുക"</string>
     <string name="grant_role">"കോളർ ഐഡിയും സ്പാമും · കോൾ സഹായി · ആപ്പ് തിരഞ്ഞെടുക്കുക"</string>
     <string name="confirm_audio">"കേട്ട് സ്ഥിരീകരിക്കുക. എപ്പോൾ വേണമെങ്കിലും നിർത്താം."</string>
-    <string name="storage_issue">"സ്റ്റോറേജ് ലഭ്യമല്ല. ചരിത്രം മായ്ച്ച് വീണ്ടും ശ്രമിക്കുക"</string>
+    <string name="storage_issue">"സ്റ്റോറേജ് ലഭ്യമല്ല. ഫോൺ ക്രമീകരണങ്ങൾ ബാധകമാണ്."</string>
     <string name="need_vip">"പഠനം · + VIP ചേർക്കുക"</string>
     <string name="invalid_number">"രാജ്യ കോഡ് സഹിതം ശരിയായ നമ്പർ നൽകുക"</string>
     <string name="no_reason">"സമീപകാല തീരുമാനമില്ല."</string>
@@ -327,4 +327,9 @@
     <string name="alert_settings">"അലർട്ട് ക്രമീകരണം"</string>
     <string name="needs_attention">"ശ്രദ്ധ വേണം"</string>
     <string name="status_ok">"തയ്യാർ"</string>
+    <string name="power_saver">"ബാറ്ററി സേവർ ഓണാണ്"</string>
+    <string name="alert_blocked">"അവസാന അലേർട്ട് മുഴങ്ങിയില്ല. %1$s"</string>
+    <string name="retest">"പശ്ചാത്തല പരിശോധന നടത്തി ശബ്ദം കേട്ടെന്ന് ഉറപ്പാക്കുക."</string>
+    <string name="retry_storage">"സ്റ്റോറേജ് വീണ്ടും പരിശോധിക്കുക"</string>
+    <string name="dismiss">"ഒഴിവാക്കുക"</string>
 </resources>

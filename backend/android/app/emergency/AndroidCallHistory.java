@@ -100,10 +100,17 @@ public final class AndroidCallHistory implements AutoCloseable {
         app.unregisterReceiver(receiver);
     }
 
-    static SecretKey deviceKey() throws GeneralSecurityException, IOException {
+    void checkpoint() throws IOException {
+        checkOwner();
+        calls.cleanup(LocalDate.now(), SystemClock.elapsedRealtime());
+        scheduleExpiry();
+    }
+
+    static SecretKey deviceKey(boolean canCreate) throws GeneralSecurityException, IOException {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
         if (store.containsAlias(ALIAS)) return (SecretKey) store.getKey(ALIAS, null);
+        if (!canCreate) throw new GeneralSecurityException("Key for existing caller rules unavailable");
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256,
                 "AndroidKeyStore");
         generator.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)

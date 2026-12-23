@@ -243,7 +243,7 @@
     <string name="grant_phone">"फ़ोन की स्थिति पढ़ने दें"</string>
     <string name="grant_role">"कॉलर आईडी और स्पैम · कॉल असिस्टेंट · ऐप चुनें"</string>
     <string name="confirm_audio">"सुनकर पुष्टि करें। कभी भी रोक सकते हैं।"</string>
-    <string name="storage_issue">"स्टोरेज उपलब्ध नहीं। इतिहास मिटाकर फिर कोशिश करें"</string>
+    <string name="storage_issue">"स्टोरेज उपलब्ध नहीं है। फ़ोन की सेटिंग लागू होंगी।"</string>
     <string name="need_vip">"पढ़ाई · + वीआईपी जोड़ें"</string>
     <string name="invalid_number">"देश कोड सहित सही नंबर दें"</string>
     <string name="no_reason">"हाल का कोई निर्णय नहीं।"</string>
@@ -327,4 +327,9 @@
     <string name="alert_settings">"अलर्ट सेटिंग"</string>
     <string name="needs_attention">"ध्यान दें"</string>
     <string name="status_ok">"तैयार"</string>
+    <string name="power_saver">"बैटरी सेवर चालू है"</string>
+    <string name="alert_blocked">"पिछला अलर्ट नहीं बज सका। %1$s"</string>
+    <string name="retest">"बैकग्राउंड जाँच चलाएँ और पुष्टि करें कि आवाज़ सुनाई दी।"</string>
+    <string name="retry_storage">"स्टोरेज फिर से जाँचें"</string>
+    <string name="dismiss">"हटाएँ"</string>
 </resources>

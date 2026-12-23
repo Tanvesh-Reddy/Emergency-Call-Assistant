@@ -1,9 +1,7 @@
 package app.emergency;
 
-import android.Manifest;
 import android.content.Intent;
 import android.media.*;
-import android.os.Build;
 import android.provider.Settings;
 import android.widget.LinearLayout;
 import java.time.LocalDateTime;
@@ -37,25 +35,6 @@ final class Bedtime {
         }
     }
 
-    private String route(AudioManager audio) {
-        try {
-            if (Build.VERSION.SDK_INT >= 33) {
-                java.util.List<AudioDeviceInfo> routes = audio.getAudioDevicesForAttributes(
-                        new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-                if (!routes.isEmpty()) return screen.getString(outputLabel(routes.get(0).getType()));
-            }
-        } catch (RuntimeException unavailable) { /* Some devices do not report the selected route. */ }
-        try {
-            for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-                int name = outputLabel(device.getType());
-                if (name == R.string.bluetooth || name == R.string.headphones)
-                    return screen.getString(R.string.connected,screen.getString(name));
-            }
-        } catch (RuntimeException unavailable) { /* No additional permissions required. */ }
-        return screen.getString(R.string.output_unknown);
-    }
-
     private void item(LinearLayout box, String name, String detail, boolean ok, Runnable open) {
         LinearLayout row = screen.row(box);
         android.widget.ImageView state = screen.badge(row,ok ? R.drawable.ic_check : R.drawable.ic_warn,
@@ -77,33 +56,59 @@ final class Bedtime {
     void render() {
         AudioManager audio = app.getSystemService(AudioManager.class);
         Policy policy = app.policy();
-        boolean live = app.enabled() && app.monitor != null && app.accessReady();
+        boolean live = app.live();
         boolean scheduled = app.scheduled(policy,LocalDateTime.now());
         String issue = app.protectionIssue();
-        String output = route(audio);
-        boolean speaker = output.equals(screen.getString(R.string.speaker));
+        String audioIssue = app.soundIssue();
+        String monitorIssue = audioIssue != null && audioIssue.equals(issue) ? null : issue;
+        if (!app.storageAvailable()) monitorIssue = screen.getString(R.string.storage_issue);
+        Readiness health = new Readiness(app);
+        String output = health.route();
+        boolean speaker = health.speaker, contacts = health.contacts;
         boolean unheard = !app.prefs.getBoolean("probeHeard",true);
-        boolean contacts = app.allowed(Manifest.permission.READ_CONTACTS)
-                && (policy.unsaved || app.contactsEnabled() || policy.vipOnly());
-        String summary = !live ? screen.getString(R.string.monitor_off) : issue != null ? screen.getString(R.string.check) :
+        boolean empty = app.meeting() && app.entries("vip").isEmpty();
+        String blocked = app.blockedMessage();
+        String summary = !live ? screen.getString(R.string.monitor_off) : issue != null || !app.storageAvailable() ? screen.getString(R.string.check) :
                 !scheduled ? screen.getString(R.string.outside_sleep) : !app.silent() && !app.meeting() ? screen.getString(R.string.standby) :
-                !app.silent() || unheard || !speaker || app.restricted() || !contacts || app.muteCount() > 0 ? screen.getString(R.string.before_sleep) : screen.getString(R.string.checks_passed);
+                !app.silent() || !health.heard() || !speaker || health.batteryRisk || blocked != null || empty || !contacts || app.muteCount() > 0 ? screen.getString(R.string.before_sleep) : screen.getString(R.string.checks_passed);
         LinearLayout hero = screen.card(screen.deep);
         screen.text(hero,summary,25,WHITE,true);
         screen.gap(hero,8);
         screen.text(hero,unheard ? screen.getString(R.string.repeat_test) :
-                screen.getString(R.string.listen_test),15,screen.pale,false);
+                audioIssue != null ? screen.getString(R.string.adjust_sound) :
+                screen.getString(health.heard() ? R.string.listen_test : R.string.retest),15,screen.pale,false);
         screen.gap(hero,14);
-        screen.button(hero,screen.getString(R.string.background_sound),screen.pale,() -> screen.go(5));
+        if (audioIssue != null)
+            screen.button(hero,screen.getString(R.string.settings),screen.pale,this::soundSettings);
+        else screen.button(hero,screen.getString(R.string.background_sound),screen.pale,() -> screen.go(5));
 
+        if (blocked != null) {
+            LinearLayout notice = screen.card(WHITE);
+            screen.text(notice,blocked,16,INK,true);
+            screen.gap(notice,10);
+            screen.button(notice,screen.getString(R.string.dismiss),screen.pale,() -> {
+                app.clearBlocked();
+                if (app.monitor != null) app.monitor.updateNotice();
+                screen.draw();
+            });
+        }
+        if (app.prefs.getBoolean("fault",false))
+            screen.button(screen.root,screen.getString(R.string.retry_storage),screen.accent,app::retryStorage);
         LinearLayout box = screen.card(WHITE);
-        item(box,screen.getString(R.string.protection),!live ? screen.getString(R.string.enable_monitor) : issue == null ? screen.getString(R.string.monitor_on) : issue,
-                live && issue == null, () -> screen.go(app.prefs.getBoolean("fault",false) ? 3 :
+        item(box,screen.getString(R.string.protection),!live ? screen.getString(R.string.enable_monitor) : monitorIssue == null ? screen.getString(R.string.monitor_on) : monitorIssue,
+                live && monitorIssue == null, () -> screen.go(app.prefs.getBoolean("fault",false) ? 3 :
                         policy.mode == Policy.Mode.STUDY && app.entries("vip").isEmpty() ? 2 : 5));
         screen.divider(box);
         item(box,screen.getString(R.string.mode_schedule),screen.description(policy),scheduled,() -> screen.go(1));
         screen.divider(box);
-        String audioIssue = app.soundIssue();
+        if (empty) {
+            item(box,screen.getString(R.string.vip),screen.getString(R.string.meeting_empty),false,() -> screen.go(2));
+            screen.divider(box);
+        }
+        if (audioIssue != null && app.meeting() && !app.silent()) {
+            item(box,screen.getString(R.string.silent),screen.getString(R.string.meeting_backup),false,this::soundSettings);
+            screen.divider(box);
+        }
         int volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
         int maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         item(box,screen.getString(R.string.settings),audioIssue != null ? audioIssue : (app.silent() ? screen.getString(R.string.silent) :
@@ -116,7 +121,7 @@ final class Bedtime {
         item(box,screen.getString(R.string.saved_callers),contacts ? screen.getString(R.string.contacts_ok) : screen.getString(R.string.skip_contacts),contacts,
                 () -> screen.go(3));
         screen.divider(box);
-        item(box,screen.getString(R.string.battery),app.batteryStatus(),!app.restricted(),() -> screen.go(5));
+        item(box,screen.getString(R.string.battery),app.batteryStatus(),!health.batteryRisk,() -> screen.go(5));
         if (app.muteCount() > 0) {
             screen.divider(box);
             item(box,screen.getString(R.string.mutes),screen.getString(R.string.review_mute),false,() -> screen.go(2));
