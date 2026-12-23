@@ -307,4 +307,21 @@
     <string name="tone_summit">"കൊടുമുടി"</string>
     <string name="tone_signal">"പ്രകാശ സൂചന"</string>
     <string name="tone_bloom">"മലരൽ"</string>
+    <string name="appearance">"രൂപം"</string>
+    <string name="theme">"തീം"</string>
+    <string name="display">"ഡിസ്‌പ്ലേ"</string>
+    <string name="auto_theme">"സിസ്റ്റം"</string>
+    <string name="light_theme">"ലൈറ്റ്"</string>
+    <string name="dark_theme">"ഡാർക്ക്"</string>
+    <string name="scene_midnight">"അർധരാത്രി"</string>
+    <string name="scene_forest">"ഹരിതവനം"</string>
+    <string name="scene_sunset">"സൂര്യാസ്തമയം"</string>
+    <string name="scene_blossom">"വസന്തം"</string>
+    <string name="scene_ocean">"സമുദ്രം"</string>
+    <string name="scene_graphite">"ഗ്രാഫൈറ്റ്"</string>
+    <string name="auto_help">"സിസ്റ്റം ഫോണിന്റെ ലൈറ്റ്, ഡാർക്ക് ക്രമീകരണം പിന്തുടരും."</string>
+    <string name="theme_hint">"ചിത്രത്തിൽ തട്ടി തീം മാറ്റാം. കോൾ നിയമങ്ങൾ മാറില്ല."</string>
+    <string name="alert_settings">"അലർട്ട് ക്രമീകരണം"</string>
+    <string name="needs_attention">"ശ്രദ്ധ വേണം"</string>
+    <string name="status_ok">"തയ്യാർ"</string>
 </resources>

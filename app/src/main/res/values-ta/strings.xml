@@ -307,4 +307,21 @@
     <string name="tone_summit">"சிகரம்"</string>
     <string name="tone_signal">"ஒளிச் சைகை"</string>
     <string name="tone_bloom">"மலர்ச்சி"</string>
+    <string name="appearance">"தோற்றம்"</string>
+    <string name="theme">"தீம்"</string>
+    <string name="display">"திரை"</string>
+    <string name="auto_theme">"சிஸ்டம்"</string>
+    <string name="light_theme">"வெளிர்"</string>
+    <string name="dark_theme">"இருள்"</string>
+    <string name="scene_midnight">"நள்ளிரவு"</string>
+    <string name="scene_forest">"பசுங்காடு"</string>
+    <string name="scene_sunset">"அந்தி"</string>
+    <string name="scene_blossom">"மலர்ச்சி"</string>
+    <string name="scene_ocean">"கடல்"</string>
+    <string name="scene_graphite">"கிராஃபைட்"</string>
+    <string name="auto_help">"சிஸ்டம் உங்கள் ஃபோனின் திரைத் தோற்றத்தைப் பின்பற்றும்."</string>
+    <string name="theme_hint">"படத்தைத் தட்டித் தேர்ந்தெடுக்கவும். அழைப்பு விதிகள் மாறாது."</string>
+    <string name="alert_settings">"எச்சரிக்கை அமைப்புகள்"</string>
+    <string name="needs_attention">"கவனம் தேவை"</string>
+    <string name="status_ok">"தயார்"</string>
 </resources>

@@ -307,4 +307,21 @@
     <string name="tone_summit">"शिखर"</string>
     <string name="tone_signal">"चमकीला संकेत"</string>
     <string name="tone_bloom">"खिलना"</string>
+    <string name="appearance">"दिखावट"</string>
+    <string name="theme">"थीम"</string>
+    <string name="display">"डिस्प्ले"</string>
+    <string name="auto_theme">"सिस्टम"</string>
+    <string name="light_theme">"हल्का"</string>
+    <string name="dark_theme">"गहरा"</string>
+    <string name="scene_midnight">"आधी रात"</string>
+    <string name="scene_forest">"हरियाली"</string>
+    <string name="scene_sunset">"सूर्यास्त"</string>
+    <string name="scene_blossom">"बहार"</string>
+    <string name="scene_ocean">"सागर"</string>
+    <string name="scene_graphite">"ग्रेफाइट"</string>
+    <string name="auto_help">"सिस्टम आपके फ़ोन की हल्की या गहरी थीम के साथ बदलता है।"</string>
+    <string name="theme_hint">"थीम लगाने के लिए चित्र पर टैप करें। कॉल के नियम वही रहेंगे।"</string>
+    <string name="alert_settings">"अलर्ट सेटिंग"</string>
+    <string name="needs_attention">"ध्यान दें"</string>
+    <string name="status_ok">"तैयार"</string>
 </resources>

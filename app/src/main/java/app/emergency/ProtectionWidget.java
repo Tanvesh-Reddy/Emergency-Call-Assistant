@@ -28,6 +28,17 @@ public final class ProtectionWidget extends AppWidgetProvider {
         sync((Assistant) context.getApplicationContext());
     }
 
+    private static int widgetBackground(Palette palette) {
+        switch (palette) {
+            case FOREST: return R.drawable.widget_forest;
+            case SUNSET: return R.drawable.widget_sunset;
+            case BLOSSOM: return R.drawable.widget_blossom;
+            case OCEAN: return R.drawable.widget_ocean;
+            case GRAPHITE: return R.drawable.widget_graphite;
+            default: return R.drawable.widget_card;
+        }
+    }
+
     static void sync(Assistant app) {
         try {
             AppWidgetManager manager = AppWidgetManager.getInstance(app);
@@ -35,6 +46,10 @@ public final class ProtectionWidget extends AppWidgetProvider {
             int[] ids = manager.getAppWidgetIds(new ComponentName(app,ProtectionWidget.class));
             if (ids.length == 0) return;
             RemoteViews views = new RemoteViews(app.getPackageName(),R.layout.protection_widget);
+            Palette selected = Palette.chosen(app.prefs);
+            views.setInt(R.id.widget_frame,"setBackgroundResource",widgetBackground(selected));
+            views.setInt(R.id.widget_check,"setColorFilter",selected.glow);
+            views.setTextColor(R.id.widget_manage,selected.glow);
             views.setTextViewText(R.id.widget_status,app.text(app.enabled() ?
                     R.string.widget_on : R.string.widget_off));
             views.setTextViewText(R.id.widget_manage,app.text(R.string.widget_manage));

@@ -1,17 +1,27 @@
 # Emergency-Call-Assistant
 Have you ever experienced a situation in which your phone is silent while sleeping and your phone gets blowed by calls which were actually important and you couldn't attend them . This becomes really risky when the call is something important . In order to prevent the situation from coming I'm building this app
 
-## Android test build 0.7
+## Android test build 0.8
 
-[Get the Android 10+ test APK](testing/CallAssistant-0.7-test.apk) · [Test on a phone](TESTING.md) · [Rules and private storage](backend/README.md)
+[Get the Android 10+ test APK](testing/CallAssistant-0.8-test.apk) · [Test on a phone](TESTING.md) · [Rules and private storage](backend/README.md)
 
 **Keep your regular Phone app.** Call Assistant uses Android's separate **Caller ID & spam** role to notice incoming calls while the dashboard is closed. Your usual Phone app makes and answers calls. Android allows a single screening app, so choosing Call Assistant can replace a spam filter. Call Assistant allows calls through.
 
-**If you installed v0.3 or another dialer build**, restore your usual Phone app in Settings → Apps → Default apps → Phone app before updating. Launch v0.7 to review access and switch protection on again.
+**If you installed v0.3 or another dialer build**, restore your usual Phone app in Settings → Apps → Default apps → Phone app before updating. Launch v0.8 to review access and switch protection on again.
+
+### Make it yours
+
+Tap the **palette** at the top right of the dashboard, or scroll down to **Appearance**. Tap a scene to apply it instantly. The check mark shows the selected design. The illustrations and preference are stored on the phone. No download, login or extra permissions are required.
+
+<img src="testing/themes.png" width="238" alt="Appearance gallery with six original scenes"> <img src="testing/dashboard.png" width="238" alt="Midnight lake dashboard"> <img src="testing/sunset-dark.png" width="238" alt="Sunset lighthouse with dark controls">
+
+Choose Midnight, Evergreen, Sunset, Blossom, Ocean or Graphite. **System** follows the phone’s day and night settings. **Light** and **Dark** override the display for this app. The scene changes the dashboard, accents, setup illustration and widget colors. It leaves call settings and the selected tone intact.
+
+Tap the illustrated card to open **Background**. Its switch controls protection. **Bedtime check** highlights problems such as muted audio or battery restrictions. The four mode buttons and the alert settings below them show which rules apply.
 
 ### Choose your language
 
-Tap **Language** during setup or just below the protection card. Select **Phone language** to follow Android, or choose one of the seven languages below. The app uses English as its fallback. Language changes stay on the phone and leave your call rules and selected sound in place.
+Tap the globe during setup or on the dashboard. The **Language** button is also available below the theme gallery. Select **Phone language** to follow Android, or choose one of the seven languages below. The app uses English as its fallback. Language changes stay on the phone and leave your call rules and selected sound in place.
 
 English · తెలుగు (Telugu) · தமிழ் (Tamil) · हिन्दी (Hindi) · ಕನ್ನಡ (Kannada) · മലയാളം (Malayalam) · मराठी (Marathi)
 
@@ -23,13 +33,13 @@ The translations are included in the APK. Android 13 and later also offer a per-
 
 Android opens the phone, notification and optional Contacts prompts automatically. Once required access is granted, setup moves on. Use **Back** or **Next** to revisit a step. After you confirm the sound, Android opens its caller ID chooser. Selecting Call Assistant takes you to the dashboard.
 
-Upgrading from v0.4, v0.5 or v0.6 keeps your completed steps. Open **Privacy & data → Review permissions** to revisit the [four-step setup](testing/setup-navigation.png). A declined permission stays declined until you choose to retry.
+Upgrading from v0.4 through v0.7 keeps your completed steps. Open **Privacy & data → Review permissions** to revisit the [four-step setup](testing/setup-navigation.png). A declined permission stays declined until you choose to retry.
 
 ### Before you sleep
 
 <img src="testing/dashboard.png" width="290" alt="Protection dashboard in light mode"> <img src="testing/bedtime.png" width="290" alt="Bedtime check in dark mode with an unconfirmed audio output">
 
-Open **Bedtime check** to review the monitor, schedule, volume, audio output, saved callers and battery restrictions. Tap a row to investigate. Android may only report connected devices, so listen for the test before relying on a route. The app follows your system theme.
+Open **Bedtime check** to review the monitor, schedule, volume, audio output, saved callers and battery restrictions. Tap a row to investigate. Android may only report connected devices, so listen for the test before relying on a route. By default the app follows the system light or dark setting.
 
 Turn on **Explain the latest decision** under **Why was it quiet?** to see one recent reason without a phone number or contact name. The reason stays in memory and disappears when you stop protection, disable explanations, clear history, restart the process or open it on a new day. Calls Android never sends to the app cannot be explained.
 
@@ -56,8 +66,8 @@ Preview 12 built-in sounds or import up to ten seconds of a local audio file. Au
 
 ### Build verification
 
-The signed test APK uses Android SDK platform 36, Build Tools 35 and ECJ. It has the same test certificate as v0.6. Local Gradle builds use their own debug keys.
+The signed test APK uses Android SDK platform 36, Build Tools 35 and ECJ. It has the same test certificate as v0.7. Local Gradle builds use their own debug keys.
 
-SHA-256 for v0.7 is `356701ae7627eecbc48648fa8e481e155dae3b25693033a48e7132bff409c3ca`.
+SHA-256 for v0.8 is `3ffcbc1bdded74a0facdae6924bd3847b6f5a8b277920adc99cb45281623eab4`.
 
-Four Java suites and 196 Robolectric test runs passed. Background and initial permission tests cover simulated Android 10, 13, 14, 15 and 16. Language tests cover simulated Android 10, 13 and 16. Other UI tests cover simulated Android 14 through 16. Carrier delivery, audible output, widget behavior on real launchers and overnight reliability still need physical testing.
+Four Java suites and 205 Robolectric test runs passed. Background and initial permission tests cover simulated Android 10, 13, 14, 15 and 16. Language and appearance tests cover simulated Android 10, 13 and 16. Other UI tests cover simulated Android 14 through 16. Carrier delivery, audible output, widget behavior on real launchers and overnight reliability still need physical testing.

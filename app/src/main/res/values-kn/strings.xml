@@ -307,4 +307,21 @@
     <string name="tone_summit">"ಶಿಖರ"</string>
     <string name="tone_signal">"ಪ್ರಕಾಶ ಸಂಕೇತ"</string>
     <string name="tone_bloom">"ಅರಳುವಿಕೆ"</string>
+    <string name="appearance">"ನೋಟ"</string>
+    <string name="theme">"ಥೀಮ್"</string>
+    <string name="display">"ಪ್ರದರ್ಶನ"</string>
+    <string name="auto_theme">"ಸಿಸ್ಟಂ"</string>
+    <string name="light_theme">"ಲೈಟ್"</string>
+    <string name="dark_theme">"ಡಾರ್ಕ್"</string>
+    <string name="scene_midnight">"ಮಧ್ಯರಾತ್ರಿ"</string>
+    <string name="scene_forest">"ಹಸಿರು ಕಾಡು"</string>
+    <string name="scene_sunset">"ಸೂರ್ಯಾಸ್ತ"</string>
+    <string name="scene_blossom">"ಹೂವಿನ ತೋಟ"</string>
+    <string name="scene_ocean">"ಸಾಗರ"</string>
+    <string name="scene_graphite">"ಗ್ರಾಫೈಟ್"</string>
+    <string name="auto_help">"ಸಿಸ್ಟಂ ನಿಮ್ಮ ಫೋನಿನ ಲೈಟ್ ಅಥವಾ ಡಾರ್ಕ್ ಸೆಟ್ಟಿಂಗ್ ಅನುಸರಿಸುತ್ತದೆ."</string>
+    <string name="theme_hint">"ಚಿತ್ರವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ. ಕರೆ ನಿಯಮಗಳು ಬದಲಾಗುವುದಿಲ್ಲ."</string>
+    <string name="alert_settings">"ಎಚ್ಚರಿಕೆ ಸೆಟ್ಟಿಂಗ್‌ಗಳು"</string>
+    <string name="needs_attention">"ಗಮನಿಸಿ"</string>
+    <string name="status_ok">"ಸಿದ್ಧ"</string>
 </resources>

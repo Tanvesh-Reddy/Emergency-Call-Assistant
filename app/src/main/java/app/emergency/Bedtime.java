@@ -58,7 +58,10 @@ final class Bedtime {
 
     private void item(LinearLayout box, String name, String detail, boolean ok, Runnable open) {
         LinearLayout row = screen.row(box);
-        screen.text(row,ok ? "✓" : "!",19,ok ? GREEN : RED,true);
+        android.widget.ImageView state = screen.badge(row,ok ? R.drawable.ic_check : R.drawable.ic_warn,
+                ok ? (screen.dark ? 0xff72dbb5 : 0xff08795c) : (screen.dark ? 0xffffc67c : 0xffa75417),32,18);
+        state.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        state.setContentDescription(screen.getString(ok ? R.string.status_ok : R.string.needs_attention));
         screen.gap(row,14);
         LinearLayout labels = screen.stack();
         row.addView(labels);
@@ -66,9 +69,9 @@ final class Bedtime {
         screen.text(labels,name,16,INK,true);
         screen.gap(labels,4);
         screen.text(labels,detail,14,MUTED,false);
-        screen.text(row,"  ›",21,MUTED,false);
+        screen.glyph(row,R.drawable.ic_right,screen.inkColor(MUTED),17);
         row.setMinimumHeight(screen.dp(50));
-        row.setOnClickListener(v -> open.run());
+        screen.tap(row,open,12);
     }
 
     void render() {
@@ -85,13 +88,13 @@ final class Bedtime {
         String summary = !live ? screen.getString(R.string.monitor_off) : issue != null ? screen.getString(R.string.check) :
                 !scheduled ? screen.getString(R.string.outside_sleep) : !app.silent() ? screen.getString(R.string.standby) :
                 unheard || !speaker || app.restricted() || !contacts || app.muteCount() > 0 ? screen.getString(R.string.before_sleep) : screen.getString(R.string.checks_passed);
-        LinearLayout hero = screen.card(PINE);
+        LinearLayout hero = screen.card(screen.deep);
         screen.text(hero,summary,25,WHITE,true);
         screen.gap(hero,8);
         screen.text(hero,unheard ? screen.getString(R.string.repeat_test) :
-                screen.getString(R.string.listen_test),15,MINT,false);
+                screen.getString(R.string.listen_test),15,screen.pale,false);
         screen.gap(hero,14);
-        screen.button(hero,screen.getString(R.string.background_sound),MINT,() -> screen.go(5));
+        screen.button(hero,screen.getString(R.string.background_sound),screen.pale,() -> screen.go(5));
 
         LinearLayout box = screen.card(WHITE);
         item(box,screen.getString(R.string.protection),!live ? screen.getString(R.string.enable_monitor) : issue == null ? screen.getString(R.string.monitor_on) : issue,
@@ -117,7 +120,7 @@ final class Bedtime {
             screen.divider(box);
             item(box,screen.getString(R.string.mutes),screen.getString(R.string.review_mute),false,() -> screen.go(2));
         }
-        screen.button(screen.root,screen.getString(R.string.check_again),GREEN,screen::draw);
+        screen.button(screen.root,screen.getString(R.string.check_again),screen.accent,screen::draw);
         screen.gap(screen.root,16);
         screen.section(screen.getString(R.string.diagnostic));
         box = screen.card(WHITE);

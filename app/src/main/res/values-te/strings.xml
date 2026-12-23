@@ -307,4 +307,21 @@
     <string name="tone_summit">"శిఖరం"</string>
     <string name="tone_signal">"ప్రకాశ సంకేతం"</string>
     <string name="tone_bloom">"వికాసం"</string>
+    <string name="appearance">"రూపం"</string>
+    <string name="theme">"థీమ్"</string>
+    <string name="display">"డిస్‌ప్లే"</string>
+    <string name="auto_theme">"సిస్టమ్"</string>
+    <string name="light_theme">"లైట్"</string>
+    <string name="dark_theme">"డార్క్"</string>
+    <string name="scene_midnight">"నిశీథం"</string>
+    <string name="scene_forest">"పచ్చని అడవి"</string>
+    <string name="scene_sunset">"సూర్యాస్తమయం"</string>
+    <string name="scene_blossom">"పూలవనం"</string>
+    <string name="scene_ocean">"సముద్రం"</string>
+    <string name="scene_graphite">"గ్రాఫైట్"</string>
+    <string name="auto_help">"సిస్టమ్ మీ ఫోన్ లైట్, డార్క్ సెట్టింగ్‌లను అనుసరిస్తుంది."</string>
+    <string name="theme_hint">"థీమ్ కోసం చిత్రాన్ని నొక్కండి. కాల్ నియమాలు మారవు."</string>
+    <string name="alert_settings">"అలర్ట్ సెట్టింగ్‌లు"</string>
+    <string name="needs_attention">"తనిఖీ అవసరం"</string>
+    <string name="status_ok">"సిద్ధం"</string>
 </resources>

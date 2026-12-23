@@ -69,9 +69,7 @@ final class LaunchFlow {
     }
 
     private void logo(LinearLayout parent, int size) {
-        ImageView icon = new ImageView(host);
-        icon.setImageResource(R.drawable.shield);
-        parent.addView(icon, host.dp(size), host.dp(size));
+        host.badge(parent,R.drawable.ic_protect,host.inkColor(host.accent),size,Math.round(size*.68f));
     }
 
     private void loadingScreen() {
@@ -83,7 +81,7 @@ final class LaunchFlow {
         host.text(panel, host.getString(R.string.app_name), 27, INK, true);
         host.gap(panel, 24);
         ProgressBar spinner = new ProgressBar(host);
-        spinner.setIndeterminateTintList(ColorStateList.valueOf(GREEN));
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(host.accent));
         panel.addView(spinner, host.dp(30), host.dp(30));
         host.gap(panel, 14);
         host.text(panel, host.getString(R.string.loading), 15, MUTED, false);
@@ -95,27 +93,35 @@ final class LaunchFlow {
         logo(brand, 36);
         host.gap(brand, 9);
         host.flex(host.text(brand, host.getString(R.string.app_name), 19, INK, true));
-        if (step > 0) host.text(brand, host.getString(R.string.progress, step), 14, GREEN, true);
-        host.gap(root, 18);
+        host.actionIcon(brand, R.drawable.ic_globe,host.getString(R.string.language) + " / Language", () -> Language.choose(host));
+        if (step > 0) host.text(brand, host.getString(R.string.progress, step), 14, host.accent, true);
+        host.gap(root, 10);
         if (step > 0) {
             LinearLayout progress = host.row(root);
             for (int i = 1; i <= 4; i++) {
                 if (i > 1) host.gap(progress, 6);
                 android.view.View segment = new android.view.View(host);
-                segment.setBackground(host.bg(i <= step ? GREEN : 0xffd7e5e0, 3));
+                segment.setBackground(host.bg(i <= step ? host.accent : host.lineColor(), 3));
                 progress.addView(segment, new LinearLayout.LayoutParams(0, host.dp(5), 1));
             }
-            host.gap(root, 24);
+            host.gap(root, 16);
         }
-        host.languageButton(root);
-        if (step == 1 && !prefs.getBoolean(REVIEWED, false)) {
-            ImageView banner = new ImageView(host);
-            banner.setBackground(host.bg(PINE, 22));
-            banner.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            banner.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            banner.setImageResource(R.drawable.ringing);
-            root.addView(banner, -1, host.dp(112));
-            host.gap(root, 18);
+        if (step > 0) {
+            LinearLayout panel = host.stack();
+            panel.setBackground(new Scene(host.palette,false,host.dp(23)));
+            host.pad(panel,18,20);
+            int[] symbols = {0,R.drawable.ic_phone,R.drawable.ic_battery,R.drawable.ic_audio,R.drawable.ic_protect};
+            host.glyph(panel,symbols[step],host.palette.glow,32);
+            host.gap(panel,14);
+            panel.setMinimumHeight(host.dp(153));
+            TextView titleView = host.text(panel,title,24,WHITE,true);
+            titleView.setAccessibilityHeading(true);
+            panel.setPadding(host.dp(18),host.dp(20),host.dp(103),host.dp(22));
+            root.addView(panel,-1,-2);
+            host.gap(root,14);
+            host.text(root,detail,15,MUTED,false);
+            host.gap(root,16);
+            return;
         }
         TextView heading = host.text(root, title, 28, INK, true);
         heading.setAccessibilityHeading(true);
@@ -132,7 +138,7 @@ final class LaunchFlow {
     }
 
     private void action(String label, Runnable click) {
-        host.button(host.root, label, GREEN, click);
+        host.button(host.root, label, host.accent, click);
         host.gap(host.root, 8);
     }
 
@@ -172,7 +178,7 @@ final class LaunchFlow {
         LinearLayout row = host.row(host.root);
         host.flex(host.button(row, host.getString(R.string.back), WHITE, this::back));
         host.gap(row, 12);
-        host.flex(host.button(row, label, GREEN, forward));
+        host.flex(host.button(row, label, host.accent, forward));
     }
 
     boolean showIfNeeded() {
@@ -230,7 +236,7 @@ final class LaunchFlow {
             alternate(host.getString(R.string.permissions), this::appSettings);
             action(host.getString(R.string.next), () -> move(2));
         } else {
-            host.text(host.root, host.getString(R.string.prompts), 15, GREEN, true);
+            host.text(host.root, host.getString(R.string.prompts), 15, host.accent, true);
             host.gap(host.root, 14);
         }
         TextView local = host.text(host.root, host.getString(R.string.privacy_note), 13, MUTED, false);

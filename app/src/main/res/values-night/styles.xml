@@ -2,11 +2,11 @@
     <style name="AssistantTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowBackground">#0D1918</item>
-        <item name="android:colorAccent">#8CEAC9</item>
+        <item name="android:windowBackground">#0D1120</item>
+        <item name="android:colorAccent">#ACB8FF</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#0D1918</item>
-        <item name="android:navigationBarColor">#0D1918</item>
+        <item name="android:statusBarColor">#0D1120</item>
+        <item name="android:navigationBarColor">#0D1120</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

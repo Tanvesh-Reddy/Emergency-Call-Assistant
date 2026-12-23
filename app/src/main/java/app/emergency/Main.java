@@ -12,6 +12,7 @@ import java.util.*;
 public final class Main extends Screen {
     private SharedPreferences p;
     private int page;
+    static final int APPEARANCE = 7;
     private LaunchFlow launch;
     private boolean entering = true;
     private AlertDialog testing;
@@ -25,7 +26,7 @@ public final class Main extends Screen {
     };
 
     @Override protected void attachBaseContext(Context base) {
-        super.attachBaseContext(Language.context(base));
+        super.attachBaseContext(Palette.applyDisplay(Language.context(base)));
     }
 
     void languageButton(LinearLayout box) {
@@ -102,6 +103,7 @@ public final class Main extends Screen {
     void draw() {
         if (isFinishing() || isDestroyed()) return;
         root.removeAllViews();
+        if (Palette.chosen(p) != palette) applyPalette();
         boolean previous = entering;
         entering = launch.showIfNeeded();
         if (entering) {
@@ -112,19 +114,17 @@ public final class Main extends Screen {
         if (previous) scroll.scrollTo(0, 0);
         LinearLayout header = row(root);
         if (page != 0) {
-            button(header, "‹  " + getString(R.string.back), WHITE, () -> go(0));
-            gap(header, 12);
-            flex(text(header, new String[]{"", getString(R.string.rules), getString(R.string.callers), getString(R.string.privacy), getString(R.string.tone), getString(R.string.background), getString(R.string.bedtime)}[page], 22, INK, true));
+            actionIcon(header,R.drawable.ic_back,getString(R.string.back),() -> go(0));
+            gap(header, 5);
+            flex(text(header, new String[]{"", getString(R.string.rules), getString(R.string.callers), getString(R.string.privacy), getString(R.string.tone), getString(R.string.background), getString(R.string.bedtime),getString(R.string.appearance)}[page], 22, INK, true)).setAccessibilityHeading(true);
         } else {
-            ImageView logo = new ImageView(this);
-            logo.setImageResource(R.drawable.shield);
-            header.addView(logo, dp(36), dp(36));
-            gap(header, 8);
-            flex(text(header, getString(R.string.app_name), 18, INK, true));
-            gap(header, 10);
-            button(header, getString(R.string.background), WHITE, () -> go(5));
+            badge(header,R.drawable.ic_protect,inkColor(accent),38,26);
+            gap(header,10);
+            flex(text(header,getString(R.string.app_name),21,INK,true));
+            actionIcon(header,R.drawable.ic_globe,getString(R.string.language) + " / Language",() -> Language.choose(this));
+            actionIcon(header,R.drawable.ic_palette,getString(R.string.appearance),() -> go(APPEARANCE));
         }
-        gap(root, 18);
+        gap(root, 12);
         switch (page) {
             case 1: rules(); break;
             case 2: people(); break;
@@ -132,6 +132,7 @@ public final class Main extends Screen {
             case 4: tones(); break;
             case 5: background(); break;
             case 6: new Bedtime(this).render(); break;
+            case APPEARANCE: appearance(); break;
             default: home();
         }
         gap(root, 20);
@@ -151,17 +152,22 @@ public final class Main extends Screen {
         String issue = app.protectionIssue();
         boolean on = app.enabled();
         boolean active = app.scheduled(policy, java.time.LocalDateTime.now());
-        LinearLayout hero = card(PINE);
+        boolean waiting = on && app.monitor == null;
+        boolean ready = on && !waiting && issue == null && active && app.silent();
+        LinearLayout hero = stack();
+        hero.setBackground(new Scene(palette,false,dp(24)));
+        hero.setMinimumHeight(dp(184));
+        hero.setPadding(dp(19),dp(12),dp(15),dp(17));
+        root.addView(hero,-1,-2);
         LinearLayout top = row(hero);
-        TextView name = text(top, getString(R.string.protection).toUpperCase(getResources().getConfiguration().getLocales().get(0)), 12, 0xffa2eacb, true);
-        if (Language.english(this)) name.setLetterSpacing(.12f);
-        flex(name);
+        int title = !on ? R.string.widget_off : waiting ? R.string.inactive : issue != null ? R.string.check :
+                !active ? R.string.scheduled : ready ? R.string.active : R.string.standby;
+        flex(text(top,getString(title),25,WHITE,true)).setAccessibilityHeading(true);
+        gap(top,7);
         Switch toggle = new Switch(this);
         toggle.setContentDescription(getString(R.string.enable_toggle));
         toggle.setChecked(on);
-        toggle.setMinimumHeight(dp(48));
-        toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(on ? 0xff88efbd : WHITE));
-        toggle.setTrackTintList(android.content.res.ColorStateList.valueOf(0xff63837e));
+        tintSwitch(toggle,true);
         top.addView(toggle);
         toggle.setOnCheckedChangeListener((v, value) -> {
             if (value && issue != null) {
@@ -175,71 +181,156 @@ public final class Main extends Screen {
             else app.disableProtection();
             draw();
         });
-        boolean waiting = on && app.monitor == null;
-        text(hero, !on ? getString(R.string.widget_off) : waiting ? getString(R.string.inactive) : issue != null ? getString(R.string.check) :
-                !active ? getString(R.string.scheduled) : app.silent() ? getString(R.string.active) : getString(R.string.standby), 29, WHITE, true);
-        gap(hero, 8);
-        text(hero, waiting ? getString(R.string.restart_monitor) :
+        String message = waiting ? getString(R.string.restart_monitor) :
                 issue != null ? issue : !on ? getString(R.string.service_hint) :
-                !active ? getString(R.string.schedule) + "  ·  " + description(policy) : app.silent() ?
-                getString(R.string.ready_silent) : getString(R.string.silent_hint),
-                15, MINT, false);
-        gap(hero, 18);
+                !active ? getString(R.string.schedule) + "  ·  " + description(policy) :
+                getString(ready ? R.string.ready_silent : R.string.silent_hint);
+        LinearLayout copy = row(hero);
+        flex(text(copy,message,14,0xfff2f5ff,false)).setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        copy.addView(new Space(this),dp(107),1);
+        hero.addView(new Space(this),new LinearLayout.LayoutParams(-1,dp(20),1));
         LinearLayout bottom = row(hero);
-        flex(text(bottom, getString(R.string.today_count, app.today()), 15, WHITE, true));
-        flex(button(bottom, getString(R.string.privacy), MINT, () -> go(3)));
-
-        languageButton(root);
+        glyph(bottom,R.drawable.ic_bell,palette.glow,17);
+        gap(bottom,7);
+        text(bottom,getString(R.string.today_count,app.today()),13,WHITE,true);
+        pad(bottom,10,7);
+        bottom.setBackground(bg(0x25ffffff,16));
+        bottom.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+        hero.setTooltipText(getString(R.string.background));
+        tap(hero,() -> go(5),24);
+        glyph(bottom,R.drawable.ic_right,WHITE,14);
+        gap(root,12);
+        boolean unheard = !p.getBoolean("probeHeard",true);
+        String alert = issue != null ? issue : unheard ? getString(R.string.unheard) :
+                app.restricted() ? getString(R.string.check_battery) :
+                !app.allowed(Manifest.permission.READ_CONTACTS) ? getString(R.string.skips_saved) : null;
         LinearLayout status = card(WHITE);
-        link(status,getString(R.string.bedtime), issue != null ? issue : app.restricted() ? getString(R.string.check_battery) :
-                !app.allowed(Manifest.permission.READ_CONTACTS) ? getString(R.string.skips_saved) :
-                        getString(R.string.check_all),6);
+        pad(status,15,11);
+        link(status,getString(R.string.bedtime),alert == null ? getString(R.string.check_all) : alert,
+                6,alert == null ? R.drawable.ic_moon : R.drawable.ic_warn,
+                alert == null ? inkColor(accent) : (dark ? 0xffffbd7d : 0xffa45218));
         section(getString(R.string.mode));
-        for (int i = 0; i < 4; i += 2) {
-            LinearLayout line = row(root);
-            for (int j = i; j < i + 2; j++) {
-                final int index = j;
-                boolean selected = policy.mode.ordinal() == j;
-                Button option = button(line, (selected ? "✓  " : "") + getString(NAMES[j]), selected ? GREEN : WHITE,
-                        () -> { p.edit().putInt("mode", index).apply(); draw(); });
-                option.setSelected(selected);
-                flex(option);
-                if (j == i) gap(line, 9);
-            }
-            gap(root, 9);
-        }
-        text(root, description(policy), 14, MUTED, false);
-        gap(root, 17);
+        choices(NAMES,new int[]{R.drawable.ic_protect,R.drawable.ic_moon,R.drawable.ic_book,R.drawable.ic_case},
+                policy.mode.ordinal(), index -> {
+                    p.edit().putInt("mode",index).apply();
+                    draw();
+                });
+        gap(root,10);
+        LinearLayout caption = row(root);
+        glyph(caption,R.drawable.ic_time,inkColor(MUTED),15);
+        gap(caption,6);
+        flex(text(caption,description(policy),13,MUTED,false));
+        gap(root,13);
+        section(getString(R.string.alert_settings));
         LinearLayout options = card(WHITE);
+        pad(options,15,12);
         link(options, getString(R.string.rules), policy.mode == Policy.Mode.STUDY ? getString(R.string.first_vip) :
-                getString(R.string.rule_summary, policy.brief, policy.full), 1);
+                getString(R.string.rule_summary, policy.brief, policy.full), 1,R.drawable.ic_rules,inkColor(accent));
         divider(options);
-        link(options, getString(R.string.tone), getString(R.string.sound_summary, app.sound.displayName()), 4);
+        link(options, getString(R.string.tone), getString(R.string.sound_summary,app.sound.displayName()),
+                4,R.drawable.ic_audio,dark ? 0xff71d8c6 : 0xff008578);
         divider(options);
-        link(options, getString(R.string.contacts), getString(R.string.people_summary, app.entries("vip").size(), app.entries("block").size()), 2);
-        button(root, getString(R.string.test), GREEN, this::test);
-        gap(root, 10);
-        TextView info = text(root, getString(R.string.offline), 13, MUTED, false);
-        info.setGravity(Gravity.CENTER);
-        info.setWidth(getResources().getDisplayMetrics().widthPixels);
+        link(options, getString(R.string.contacts), getString(R.string.people_summary,
+                app.entries("vip").size(),app.entries("block").size()), 2,R.drawable.ic_people,dark ? 0xfff4bc82 : 0xffac6019);
+        Button testButton = button(root,getString(R.string.test),accent,this::test);
+        testButton.setCompoundDrawables(icon(R.drawable.ic_bell,WHITE,20),null,null,null);
+        gap(root,18);
+        LinearLayout preferences = card(WHITE);
+        pad(preferences,15,12);
+        link(preferences,getString(R.string.background),getString(on && !waiting ?
+                R.string.monitor_on : R.string.monitor_off),5,R.drawable.ic_pulse,inkColor(accent));
+        divider(preferences);
+        link(preferences,getString(R.string.appearance),getString(palette.name),APPEARANCE,
+                R.drawable.ic_palette,inkColor(accent));
+        divider(preferences);
+        link(preferences,getString(R.string.privacy),getString(R.string.offline),3,
+                R.drawable.ic_lock,inkColor(MUTED));
     }
+
+    private void appearance() {
+        section(getString(R.string.display));
+        int current = p.getInt(Palette.DISPLAY,Palette.SYSTEM);
+        choices(new int[]{R.string.auto_theme,R.string.light_theme,R.string.dark_theme},
+                new int[]{R.drawable.ic_device,R.drawable.ic_sun,R.drawable.ic_moon},current,position -> {
+                    if (position==current) return;
+                    p.edit().putInt(Palette.DISPLAY,position).apply();
+                    recreate();
+                });
+        gap(root,9);
+        text(root,getString(R.string.auto_help),14,MUTED,false);
+        gap(root,16);
+        section(getString(R.string.theme));
+        text(root,getString(R.string.theme_hint),14,MUTED,false);
+        gap(root,13);
+        int columns = getResources().getConfiguration().fontScale>1.35f ||
+                getResources().getConfiguration().screenWidthDp < 330 ? 1 : 2;
+        LinearLayout line = null;
+        for (Palette option : Palette.values()) {
+            if (option.ordinal()%columns==0) {
+                line=row(root);
+                line.setBaselineAligned(false);
+            } else gap(line,12);
+            boolean chosen = palette == option;
+            LinearLayout tile = stack();
+            line.addView(tile,new LinearLayout.LayoutParams(0,-2,1));
+            android.graphics.drawable.GradientDrawable border = bg(WHITE,18);
+            int tint = dark ? option.bright : option.accent;
+            border.setStroke(dp(chosen ? 2 : 1),chosen ? tint : lineColor());
+            tile.setBackground(border);
+            pad(tile,5,5);
+            View sample = new View(this) {
+                @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                    int w = MeasureSpec.getSize(widthSpec);
+                    setMeasuredDimension(w,Math.round(w*.58f));
+                }
+            };
+            sample.setBackground(new Scene(option,true,dp(14)));
+            tile.addView(sample,-1,-2);
+            LinearLayout title = row(tile);
+            pad(title,7,9);
+            flex(text(title,getString(option.name),15,INK,true));
+            gap(title,3);
+            if (chosen) badge(title,R.drawable.ic_check,tint,22,16);
+            else {
+                View swatch = new View(this);
+                swatch.setBackground(bg(tint,9));
+                title.addView(swatch,dp(14),dp(14));
+            }
+            tile.setContentDescription(getString(option.name));
+            tile.setSelected(chosen);
+            tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            tap(tile,() -> {
+                if (chosen) return;
+                p.edit().putString(Palette.KEY,option.name()).apply();
+                draw();
+            },18);
+            if (option.ordinal()%columns==columns-1) gap(root,12);
+        }
+        languageButton(root);
+    }
+
     void divider(LinearLayout box) {
-        gap(box, 13);
+        gap(box,10);
         View rule = new View(this);
-        rule.setBackgroundColor(dark ? 0xff324942 : 0xffe4ebe7);
+        rule.setBackgroundColor(lineColor());
         box.addView(rule, -1, dp(1));
-        gap(box, 13);
+        gap(box,10);
     }
-    void link(LinearLayout box, String title, String caption, int target) {
-        LinearLayout line = row(box), labels = stack();
+
+    private void link(LinearLayout box, String title, String caption, int target,int symbol,int tint) {
+        LinearLayout line = row(box);
+        badge(line,symbol,tint,40,22);
+        gap(line,12);
+        LinearLayout labels = stack();
         line.addView(labels);
         flex(labels);
-        text(labels, title, 17, INK, true);
-        gap(labels, 5);
-        text(labels, caption, 14, MUTED, false);
-        text(line, " ›", 24, GREEN, true);
-        line.setMinimumHeight(dp(52));
-        line.setOnClickListener(v -> go(target));
+        text(labels,title,16,INK,true);
+        gap(labels,2);
+        text(labels,caption,13,MUTED,false);
+        gap(line,5);
+        glyph(line,R.drawable.ic_right,inkColor(MUTED),17);
+        line.setMinimumHeight(dp(50));
+        tap(line,() -> go(target),12);
     }
 
     void setting(LinearLayout box, String key, String label, String hint, boolean def) {
@@ -247,7 +338,7 @@ public final class Main extends Screen {
         control.setText(label);
         control.setTextSize(16);
         control.setTextColor(inkColor(INK));
-        control.setMinimumHeight(dp(48));
+        tintSwitch(control,false);
         control.setChecked(p.getBoolean(key, def));
         box.addView(control, -1, -2);
         text(box, hint, 14, MUTED, false);
@@ -266,7 +357,9 @@ public final class Main extends Screen {
         flex(text(line, title, 16, INK, true));
         Button minus = button(line, "−", PAPER, () -> { p.edit().putInt(key, value-1).apply(); draw(); });
         text(line, "   " + value + "   ", 18, INK, true);
-        Button plus = button(line, "+", MINT, () -> { p.edit().putInt(key, value+1).apply(); draw(); });
+        Button plus = button(line, "+", pale, () -> { p.edit().putInt(key, value+1).apply(); draw(); });
+        minus.setMinWidth(dp(48));
+        plus.setMinWidth(dp(48));
         minus.setEnabled(value > min);
         plus.setEnabled(value < max);
         minus.setAlpha(value > min ? 1 : .4f);
@@ -328,7 +421,7 @@ public final class Main extends Screen {
         pair(box, getString(R.string.from_time, time(policy.start)), () -> chooseTime("start", policy.start, policy.end),
                 getString(R.string.until_time, time(policy.end)), () -> chooseTime("end", policy.end, policy.start));
         gap(box, 12);
-        button(box, sleepDays(), MINT, this::chooseDays);
+        button(box, sleepDays(), pale, this::chooseDays);
         gap(box,10);
         text(box, getString(R.string.days_hint), 14, MUTED, false);
         section(getString(R.string.night));
@@ -341,7 +434,7 @@ public final class Main extends Screen {
         setting(box, "unknown", getString(R.string.unknown), getString(R.string.unknown_hint), true);
         if (!app.contactsEnabled()) {
             gap(box, 12);
-            button(box, getString(R.string.contact_options), MINT, () -> go(3));
+            button(box, getString(R.string.contact_options), pale, () -> go(3));
             gap(box, 6);
             text(box, getString(R.string.no_contacts), 13, MUTED, false);
         }
@@ -350,7 +443,7 @@ public final class Main extends Screen {
             LinearLayout paused = card(WHITE);
             text(paused,getString(R.string.muted_count, app.muteCount()),15,INK,true);
             gap(paused,10);
-            button(paused,getString(R.string.unmute),MINT, app::undoMutes);
+            button(paused,getString(R.string.unmute),pale, app::undoMutes);
         }
         list("custom", getString(R.string.user_rule), getString(R.string.custom_hint));
         list("vip", getString(R.string.vip), getString(R.string.vip_hint));
@@ -378,10 +471,10 @@ public final class Main extends Screen {
         }
         gap(box, 14);
         if (key.equals("custom")) {
-            button(box, getString(R.string.add_rule), MINT, this::customDialog);
+            button(box, getString(R.string.add_rule), pale, this::customDialog);
             return;
         }
-        button(box, key.equals("vip") ? getString(R.string.add_vip) : getString(R.string.add_block), MINT, () -> {
+        button(box, key.equals("vip") ? getString(R.string.add_vip) : getString(R.string.add_block), pale, () -> {
             LinearLayout form = stack();
             pad(form, 22, 8);
             EditText name = input(form, getString(R.string.nickname), false);
@@ -428,21 +521,24 @@ public final class Main extends Screen {
     }
 
     void tones() {
-        LinearLayout current = card(PINE);
-        text(current, getString(R.string.current_sound), 12, MINT, true);
+        LinearLayout current = card(deep);
+        LinearLayout top = row(current);
+        glyph(top,R.drawable.ic_audio,palette.glow,23);
+        gap(top,9);
+        flex(text(top,getString(R.string.current_sound),13,pale,true));
         gap(current, 7);
         text(current, app.sound.displayName(), 25, WHITE, true);
         gap(current, 8);
-        text(current, getString(R.string.duration_hint), 14, MINT, false);
+        text(current, getString(R.string.duration_hint), 14, pale, false);
         gap(current, 14);
-        button(current, getString(R.string.test_sound), MINT, this::test);
+        button(current, getString(R.string.test_sound), pale, this::test);
 
         LinearLayout custom = card(WHITE);
         text(custom, getString(R.string.import_title), 17, INK, true);
         gap(custom, 8);
         text(custom, getString(R.string.import_hint), 14, MUTED, false);
         gap(custom, 12);
-        Button pick = button(custom, importing ? getString(R.string.preparing) : getString(R.string.pick), GREEN, () -> {
+        Button pick = button(custom, importing ? getString(R.string.preparing) : getString(R.string.pick), accent, () -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("audio/*").putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -459,8 +555,10 @@ public final class Main extends Screen {
             if (tone.ordinal() > 0) divider(list);
             LinearLayout line = row(list);
             boolean selected = tone.label.equals(app.sound.name());
-            flex(text(line, (selected ? "✓  " : "") + app.sound.display(tone.label), 16, selected ? GREEN : INK, true));
-            Button preview = button(line, "▶  " + getString(R.string.play), MINT, () -> preview(tone, null));
+            flex(text(line, (selected ? "✓  " : "") + app.sound.display(tone.label), 16, selected ? accent : INK, true));
+            Button preview = button(line,getString(R.string.play),pale,() -> preview(tone,null));
+            preview.setCompoundDrawables(icon(R.drawable.ic_play,inkColor(accent),16),null,null,null);
+            preview.setCompoundDrawablePadding(dp(5));
             preview.setContentDescription(getString(R.string.preview_name, app.sound.display(tone.label)));
         }
     }
@@ -565,14 +663,14 @@ public final class Main extends Screen {
     private void background() {
         ProtectionService service = app.monitor;
         boolean live = service != null && app.enabled();
-        LinearLayout box = card(PINE);
+        LinearLayout box = card(deep);
         text(box, live ? getString(R.string.monitor_on) : getString(R.string.monitor_off), 23, WHITE, true);
         gap(box, 9);
-        text(box, app.batteryStatus(), 16, MINT, true);
+        text(box, app.batteryStatus(), 16, pale, true);
         gap(box, 10);
         text(box, getString(R.string.phone_unchanged), 15, WHITE, false);
         gap(box, 12);
-        button(box, live ? getString(R.string.stop) : getString(R.string.start), MINT, () -> {
+        button(box, live ? getString(R.string.stop) : getString(R.string.start), pale, () -> {
             if (live) app.disableProtection();
             else if (app.protectionIssue() != null) app.toast(app.protectionIssue());
             else app.startProtection();
@@ -585,7 +683,7 @@ public final class Main extends Screen {
         text(box, getString(R.string.test_scope), 14, MUTED, false);
         gap(box, 12);
         boolean testing = live && service.checking();
-        Button check = button(box, testing ? getString(R.string.cancel_probe) : getString(R.string.start_probe), GREEN, () -> {
+        Button check = button(box, testing ? getString(R.string.cancel_probe) : getString(R.string.start_probe), accent, () -> {
             if (testing) { service.cancelProbe(); return; }
             if (!idlePhone()) { app.toast(getString(R.string.busy_call)); return; }
             if (app.soundIssue() != null) { app.toast(app.soundIssue()); return; }
@@ -594,7 +692,7 @@ public final class Main extends Screen {
         check.setEnabled(live);
         if (!live) check.setAlpha(.45f);
         gap(box, 12);
-        if (testing) text(box, getString(R.string.press_home), 15, GREEN, true);
+        if (testing) text(box, getString(R.string.press_home), 15, accent, true);
         else if (!live) text(box, getString(R.string.test_disabled), 14, MUTED, false);
         else if (p.contains("probe")) {
             String stamp = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,
@@ -615,7 +713,7 @@ public final class Main extends Screen {
         box = card(WHITE);
         text(box, getString(R.string.battery_help), 15, MUTED, false);
         gap(box, 12);
-        button(box, getString(R.string.battery_review), MINT, launch::appSettings);
+        button(box, getString(R.string.battery_review), pale, launch::appSettings);
         gap(box, 8);
         button(box, getString(R.string.optimize), PAPER, launch::batterySettings);
     }
@@ -626,14 +724,14 @@ public final class Main extends Screen {
     }
 
     void privacy() {
-        button(root, getString(R.string.review), GREEN, launch::review);
+        button(root, getString(R.string.review), accent, launch::review);
         gap(root, 14);
-        LinearLayout box = card(PINE);
+        LinearLayout box = card(deep);
         text(box, getString(R.string.role), 19, WHITE, true);
         gap(box, 9);
-        text(box, getString(R.string.restore_filter), 15, MINT, false);
+        text(box, getString(R.string.restore_filter), 15, pale, false);
         gap(box, 14);
-        button(box, getString(R.string.defaults), MINT, launch::defaultSettings);
+        button(box, getString(R.string.defaults), pale, launch::defaultSettings);
         section(getString(R.string.optional_access));
         box = card(WHITE);
         if (app.allowed(Manifest.permission.READ_CONTACTS))
@@ -654,6 +752,6 @@ public final class Main extends Screen {
                 .setMessage(all ? getString(R.string.reset_warning) :
                         getString(R.string.clear_warning))
                 .setNegativeButton(getString(R.string.cancel), null).setPositiveButton(getString(R.string.clear), (d,w) ->
-                    app.clear(all, () -> { app.toast(getString(R.string.cleared)); go(0); })).show();
+                    app.clear(all, () -> { app.toast(getString(R.string.cleared)); go(0); if (all) recreate(); })).show();
     }
 }

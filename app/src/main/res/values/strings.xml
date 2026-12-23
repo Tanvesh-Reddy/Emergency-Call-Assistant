@@ -307,4 +307,21 @@
     <string name="tone_summit">"Summit"</string>
     <string name="tone_signal">"Bright signal"</string>
     <string name="tone_bloom">"Bloom"</string>
+    <string name="appearance">"Appearance"</string>
+    <string name="theme">"Theme"</string>
+    <string name="display">"Display"</string>
+    <string name="auto_theme">"System"</string>
+    <string name="light_theme">"Light"</string>
+    <string name="dark_theme">"Dark"</string>
+    <string name="scene_midnight">"Midnight"</string>
+    <string name="scene_forest">"Evergreen"</string>
+    <string name="scene_sunset">"Sunset"</string>
+    <string name="scene_blossom">"Blossom"</string>
+    <string name="scene_ocean">"Ocean"</string>
+    <string name="scene_graphite">"Graphite"</string>
+    <string name="auto_help">"System follows your phone’s light and dark settings."</string>
+    <string name="theme_hint">"Tap a scene to apply it. Your call rules stay the same."</string>
+    <string name="alert_settings">"Alert settings"</string>
+    <string name="needs_attention">"Needs attention"</string>
+    <string name="status_ok">"Ready"</string>
 </resources>

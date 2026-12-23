@@ -30,7 +30,7 @@ public class Assistant extends Application {
     static final String CHANNEL = "call_protection";
 
     private final SharedPreferences.OnSharedPreferenceChangeListener widgetUpdates = (p, key) -> {
-        if (key == null || key.equals("enabled")) worker.post(() -> ProtectionWidget.sync(this));
+        if (key == null || key.equals("enabled") || key.equals(Palette.KEY)) worker.post(() -> ProtectionWidget.sync(this));
     };
 
     @Override public void onCreate() {

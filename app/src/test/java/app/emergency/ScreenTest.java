@@ -209,7 +209,7 @@ public class ScreenTest {
     @Test public void companionDashboard() {
         Main a = returningUser();
         assertNull(find(a.root, "Dial"));
-        find(a.root, "Background").performClick();
+        ((View)find(a.root, "Background").getParent().getParent()).performClick();
         assertNotNull(find(a.root, "Monitor stopped"));
         assertFalse(find(a.root, "Start 10-second check").isEnabled());
         find(a.root, "Review app battery settings").performClick();
@@ -423,5 +423,63 @@ public class ScreenTest {
         assertEquals(7,days.getListView().getCount());
         days.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
         assertTrue(a.app.prefs.getInt("days",0) == 127);
+    }
+
+    private void measureScreen(Main a) {
+        int width = a.dp(a.getResources().getConfiguration().screenWidthDp);
+        a.scroll.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(a.dp(820),View.MeasureSpec.EXACTLY));
+        a.scroll.layout(0,0,width,a.dp(820));
+    }
+
+    @Test @Config(sdk={29,33,36},qualifiers="w390dp-h820dp-mdpi")
+    public void themesAreVisibleAndPreserveProtectionSettings() {
+        Main a = returningUser();
+        a.app.prefs.edit().putInt("short",2).putInt("full",6).putInt("mode",1).apply();
+        measureScreen(a);
+        assertTrue(find(a.root,"Meeting").getHeight() >= a.dp(48));
+        ((View)find(a.root,"Appearance").getParent().getParent()).performClick();
+        for (Palette scene : Palette.values()) {
+            measureScreen(a);
+            TextView title=find(a.root,a.getString(scene.name));
+            ViewGroup tile=(ViewGroup)title.getParent().getParent();
+            assertTrue(tile.getChildAt(0).getHeight() > a.dp(60));
+            tile.performClick();
+            assertEquals(scene,a.palette);
+            assertEquals(scene,Palette.chosen(a.app.prefs));
+            assertFalse(a.app.enabled());
+            assertEquals(2,a.app.policy().brief);
+            assertEquals(6,a.app.policy().full);
+            assertEquals(Policy.Mode.SLEEP,a.app.policy().mode);
+        }
+        assertEquals(Palette.GRAPHITE,launch().palette);
+    }
+
+    @Test @Config(sdk={29,33,36},qualifiers="night")
+    public void displayChoiceCanOverrideAndRestoreSystemDark() {
+        Main a=returningUser();
+        assertTrue(a.dark);
+        a.go(Main.APPEARANCE);
+        find(a.root,"Light").performClick();
+        Main light=launch();
+        assertFalse(light.dark);
+        light.go(Main.APPEARANCE);
+        find(light.root,"System").performClick();
+        assertTrue(launch().dark);
+    }
+
+    @Test @Config(sdk={29,33,36},qualifiers="ta-rIN-w320dp-h720dp-mdpi")
+    public void compactTranslatedLayoutKeepsControlsReachable() {
+        Main a=returningUser();
+        measureScreen(a);
+        assertTrue(find(a.root,a.getString(R.string.always)).getWidth()>=a.dp(125));
+        a.go(Main.APPEARANCE);
+        measureScreen(a);
+        TextView title=find(a.root,a.getString(R.string.scene_blossom));
+        ViewGroup tile=(ViewGroup)title.getParent().getParent();
+        assertTrue(tile.getWidth() > a.dp(250));
+        tile.performClick();
+        assertEquals(Palette.BLOSSOM,a.palette);
+        assertEquals("மொழி",a.getString(R.string.language));
     }
 }
